@@ -2974,11 +2974,9 @@ const listingData = {
 
       if (error) throw error;
     } else {
-      const { error } = await db.from("listings").insert({
-        ...listingData,
-        seller_id: user.id,
-        status: "active"
-      });
+      // The database assigns seller_id from the authenticated session.
+      // status, id, and created_at are supplied by database defaults.
+      const { error } = await db.from("listings").insert(listingData);
 
       if (error) throw error;
     }
@@ -3423,7 +3421,11 @@ document.getElementById("reportForm").addEventListener("submit",async event=>{
     showMessageNotice("Report submitted","Thank you. EquipMarket moderators will review your report.");
   }catch(error){
     console.error("Listing report submission error:",error);
-    messageBox.textContent="Could not submit your report: "+(error?.message||"Please try again.");
+    if(error?.code==="23505" && String(error?.message||"").includes("listing_reports_listing_id_reporter_id_key")){
+      messageBox.textContent="A report from your account is already on file for this listing. You don't need to submit it again; our moderators can review your existing report.";
+    }else{
+      messageBox.textContent="We couldn't submit your report right now. Please try again later.";
+    }
   }finally{
     submit.disabled=false;
     submit.textContent="Submit report";
