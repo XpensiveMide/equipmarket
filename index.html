@@ -2091,6 +2091,7 @@ function init(){
           await cleanupEquipCall();
           if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
           emLocationShareId=null;
+          emLocationOwnerId=null;
           if(emCommChannel){await db.removeChannel(emCommChannel);emCommChannel=null;}
         }
         if(user?.id!==nextUser?.id)return;
@@ -4000,12 +4001,14 @@ async function enquire(id) {
     return;
   }
 
+  const enquiryUserId=user.id;
   try {
     const { data, error } = await db
       .from("listings")
       .select("id,title,seller_id,status")
       .eq("id", id)
       .maybeSingle();
+    if(user?.id!==enquiryUserId)return;
 
     if (error) {
       console.error("Enquiry listing lookup error:", error);
@@ -4177,6 +4180,7 @@ document.getElementById("enquiryForm").addEventListener("submit",async event=>{
       .eq("id",listingId)
       .maybeSingle();
     if(listingError)throw listingError;
+    if(user?.id!==senderId)return;
     if(!listing || listing.status!=="active" || listing.seller_id!==recipientId){
       throw new Error("This listing is no longer available for enquiries. Please refresh and try again.");
     }
@@ -4187,6 +4191,7 @@ document.getElementById("enquiryForm").addEventListener("submit",async event=>{
       message:message
     });
     if(error)throw error;
+    if(user?.id!==senderId)return;
 
     form.reset();
     closeEnquiry();
@@ -4194,10 +4199,9 @@ document.getElementById("enquiryForm").addEventListener("submit",async event=>{
     if(document.getElementById("dashboard")?.style.display==="block")await loadMessages();
   }catch(error){
     console.error("Enquiry submission error:",error);
-    messageBox.textContent="Could not send your enquiry: "+(error?.message||"Please try again.");
+    if(user?.id===senderId)messageBox.textContent="Could not send your enquiry: "+(error?.message||"Please try again.");
   }finally{
-    submit.disabled=false;
-    submit.textContent="Send enquiry";
+    if(user?.id===senderId){submit.disabled=false;submit.textContent="Send enquiry";}
   }
 });
 
@@ -4234,6 +4238,7 @@ document.getElementById("reportForm").addEventListener("submit",async event=>{
       .eq("id",listingId)
       .maybeSingle();
     if(listingError)throw listingError;
+    if(user?.id!==reporterId)return;
     if(!listing || listing.status!=="active"){
       throw new Error("This listing is no longer active and cannot be reported from this form.");
     }
@@ -4249,20 +4254,21 @@ document.getElementById("reportForm").addEventListener("submit",async event=>{
       status:"pending"
     });
     if(error)throw error;
+    if(user?.id!==reporterId)return;
 
     form.reset();
     closeReport();
     showMessageNotice("Report submitted","Thank you. EquipMarket moderators will review your report.");
   }catch(error){
     console.error("Listing report submission error:",error);
+    if(user?.id!==reporterId)return;
     if(error?.code==="23505" && String(error?.message||"").includes("listing_reports_listing_id_reporter_id_key")){
       messageBox.textContent="A report from your account is already on file for this listing. You don't need to submit it again; our moderators can review your existing report.";
     }else{
       messageBox.textContent="We couldn't submit your report right now. Please try again later.";
     }
   }finally{
-    submit.disabled=false;
-    submit.textContent="Submit report";
+    if(user?.id===reporterId){submit.disabled=false;submit.textContent="Submit report";}
   }
 });
 
