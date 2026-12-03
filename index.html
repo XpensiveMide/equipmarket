@@ -2036,28 +2036,27 @@ function init(){
     db.auth.onAuthStateChange((_e,s)=>{
       const previousUser=user;
       const nextUser=s?.user||null;
-      if(previousUser?.id!==nextUser?.id){
-        // Tear down account-scoped communication before adopting the new identity.
-        void cleanupEquipCall();
-        if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
-        emLocationShareId=null;
-        if(emCommChannel){void db.removeChannel(emCommChannel);emCommChannel=null;}
-      }
+      const accountChanged=previousUser?.id!==nextUser?.id;
       user=nextUser;
+      if(accountChanged){
+        // Defer Supabase and media cleanup outside the auth callback lock.
+        setTimeout(()=>{
+          void cleanupEquipCall();
+          if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
+          emLocationShareId=null;
+          if(emCommChannel){void db.removeChannel(emCommChannel);emCommChannel=null;}
+        },0);
+      }
       isAdmin=false;
       updateNav();
-      startMessageNotifications();
-      setTimeout(checkAdminAccess,0);
-      loadAccountVerification();
-    });
-
-    db.auth.getSession().then(({data})=>{
-      user=data.session?.user||null;
-      updateNav();
-      loadListings();
-      startMessageNotifications();
-      checkAdminAccess();
-      loadAccountVerification();
+      // Supabase advises against making Supabase calls inside this callback:
+      // defer all account-scoped queries and polling until after it returns.
+      setTimeout(()=>{
+        startMessageNotifications();
+        checkAdminAccess();
+        loadAccountVerification();
+        if(_e==="INITIAL_SESSION")loadListings();
+      },0);
     });
 
   }else{
