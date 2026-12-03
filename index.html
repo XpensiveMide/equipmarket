@@ -2917,7 +2917,7 @@ async function loadMessages(){
   await loadIncomingEquipCalls();
   subscribeEquipCommunication();
   loadSharedEquipLocations();
-  await hydrateVoiceNotePlayers();
+  await hydrateVoiceNotePlayers(activeUserId,loadGeneration);
 }
 
 // Delegated handler keeps reply forms working after conversations refresh.
@@ -2998,18 +2998,24 @@ function getVoiceNoteUrl(path){
   // Private bucket: a short-lived signed URL is requested by the dedicated player loader.
   return "";
 }
-async function hydrateVoiceNotePlayers(){
-  if(!db||!user)return;
-  document.querySelectorAll("audio.em-voice-audio[data-storage-path]").forEach(async player=>{
-    const {data,error}=await db.storage.from(EM_VOICE_BUCKET).createSignedUrl(player.dataset.storagePath,300);
-    if(!error&&data?.signedUrl){
-      player.src=data.signedUrl;
-      const card=player.closest(".em-voice-card");
-      player.addEventListener("loadedmetadata",()=>{const total=card?.querySelector(".em-voice-total");if(total&&Number.isFinite(player.duration))total.textContent=formatEquipAudioTime(player.duration);});
-      player.addEventListener("timeupdate",()=>{if(!card)return;const progress=card.querySelector(".em-voice-progress");const current=card.querySelector(".em-voice-current");if(progress)progress.value=player.duration?player.currentTime/player.duration*100:0;if(current)current.textContent=formatEquipAudioTime(player.currentTime);});
-      player.addEventListener("ended",()=>{const play=card?.querySelector(".em-voice-play");if(play)play.textContent="▶";if(card?.querySelector(".em-voice-progress"))card.querySelector(".em-voice-progress").value=0;});
+async function hydrateVoiceNotePlayers(activeUserId=user?.id,loadGeneration=messageLoadGeneration){
+  if(!db||!user||!activeUserId||user.id!==activeUserId)return;
+  const players=[...document.querySelectorAll("audio.em-voice-audio[data-storage-path]")];
+  await Promise.all(players.map(async player=>{
+    const storagePath=player.dataset.storagePath;
+    if(!storagePath||!player.isConnected)return;
+    const {data,error}=await db.storage.from(EM_VOICE_BUCKET).createSignedUrl(storagePath,300);
+    if(user?.id!==activeUserId||loadGeneration!==messageLoadGeneration||!player.isConnected||player.dataset.storagePath!==storagePath)return;
+    if(error||!data?.signedUrl){
+      console.warn("Voice note playback URL unavailable:",error?.message||"No signed URL returned");
+      return;
     }
-  });
+    player.src=data.signedUrl;
+    const card=player.closest(".em-voice-card");
+    player.addEventListener("loadedmetadata",()=>{if(user?.id!==activeUserId||!player.isConnected)return;const total=card?.querySelector(".em-voice-total");if(total&&Number.isFinite(player.duration))total.textContent=formatEquipAudioTime(player.duration);});
+    player.addEventListener("timeupdate",()=>{if(user?.id!==activeUserId||!player.isConnected||!card)return;const progress=card.querySelector(".em-voice-progress");const current=card.querySelector(".em-voice-current");if(progress)progress.value=player.duration?player.currentTime/player.duration*100:0;if(current)current.textContent=formatEquipAudioTime(player.currentTime);});
+    player.addEventListener("ended",()=>{if(!player.isConnected)return;const play=card?.querySelector(".em-voice-play");if(play)play.textContent="▶";if(card?.querySelector(".em-voice-progress"))card.querySelector(".em-voice-progress").value=0;});
+  }));
 }
 function formatEquipAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
 function toggleEquipVoicePlayer(button){const card=button.closest(".em-voice-card");const audio=card?.querySelector("audio");if(!audio)return;if(audio.paused){document.querySelectorAll("audio.em-voice-audio").forEach(other=>{if(other!==audio){other.pause();const b=other.closest(".em-voice-card")?.querySelector(".em-voice-play");if(b)b.textContent="▶";}});audio.play().then(()=>button.textContent="Ⅱ").catch(()=>alert("This voice note could not be played. Please try again."));}else{audio.pause();button.textContent="▶";}}
