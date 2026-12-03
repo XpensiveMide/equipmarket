@@ -3145,14 +3145,26 @@ function toggleCallCamera(){const tracks=emCurrentCall?.media?.getVideoTracks()|
 async function startEquipLiveLocation(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in first.");return;}
   if(!navigator.geolocation){alert("This browser does not support live location.");return;}
-  if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;await stopEquipLiveLocation();button.textContent="⌖ Share live location";return;}
+  if(emLocationWatch!==null){await stopEquipLiveLocation();button.textContent="⌖ Share live location";return;}
   if(!confirm("Share your live location with this buyer or seller? They will see updates until you stop sharing or the share expires."))return;
+  const ownerId=user.id;
   button.disabled=true;
   try{
     const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
-    const {data:share,error}=await db.from("location_shares").upsert({listing_id:listingId,owner_id:user.id,recipient_id:recipientId,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()},{onConflict:"listing_id,owner_id,recipient_id"}).select("id").single();
-    if(error)throw error;emLocationShareId=share.id;
-    emLocationWatch=navigator.geolocation.watchPosition(async p=>{if(!emLocationShareId)return;const {error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",emLocationShareId);if(updateError)console.warn("Location update failed",updateError.message);},e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+    if(user?.id!==ownerId)throw new Error("Your account changed. Please start sharing again.");
+    const {data:share,error}=await db.from("location_shares").upsert({listing_id:listingId,owner_id:ownerId,recipient_id:recipientId,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()},{onConflict:"listing_id,owner_id,recipient_id"}).select("id").single();
+    if(error)throw error;
+    if(user?.id!==ownerId){
+      await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",share.id).eq("owner_id",ownerId);
+      throw new Error("Your account changed. The location share was stopped.");
+    }
+    const shareId=share.id;
+    emLocationShareId=shareId;
+    emLocationWatch=navigator.geolocation.watchPosition(async p=>{
+      if(user?.id!==ownerId||emLocationShareId!==shareId)return;
+      const {error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
+      if(updateError)console.warn("Location update failed",updateError.message);
+    },e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
     button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
   }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
   finally{button.disabled=false;}
