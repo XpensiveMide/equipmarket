@@ -1474,12 +1474,14 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
    await loadSellerVerification();
   }
  }catch(err){
-  if(newlyUploadedPath&&!databaseSaved){
+  if(newlyUploadedPath&&!databaseSaved&&user?.id===applicantId){
    const {error:cleanupError}=await db.storage.from(VERIFICATION_BUCKET).remove([newlyUploadedPath]);
    if(cleanupError)console.warn("Could not clean up an unused verification upload:",cleanupError.message);
   }
   if(user?.id===applicantId)msg.textContent="Could not submit application: "+(err?.message||"Please try again.");
- }finally{submit.disabled=false}
+ }finally{
+  if(user?.id===applicantId)submit.disabled=false;
+ }
 });
 
 document.getElementById("buyerVerificationForm").addEventListener("submit", async e => {
