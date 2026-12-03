@@ -2,6 +2,12 @@ const SUPABASE_URL = "https://ceddpmvwujfjsfxmakis.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_LoBKOyhhOIPxw834ZpqQSA_D8ffod6m";
 
 const ACTIONS = new Set(["translate", "explain", "suggest", "rewrite"]);
+const LANGUAGES = new Set([
+  "English", "French", "Arabic", "Spanish", "Portuguese", "Chinese",
+  "German", "Italian", "Korean", "Japanese", "Yoruba", "Swahili", "Hausa"
+]);
+const MAX_MESSAGE_LENGTH = 3000;
+const MAX_BODY_LENGTH = 12000;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -39,6 +45,11 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "Your session could not be verified. Please sign in again." }, 401);
   }
 
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > MAX_BODY_LENGTH) {
+    return json({ error: "The selected message is too long." }, 413);
+  }
+
   let body;
   try {
     body = await request.json();
@@ -46,12 +57,19 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "Invalid request." }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "Invalid request." }, 400);
+  }
+
   const action = String(body.action || "");
-  const message = String(body.text || "").trim();
-  const targetLanguage = String(body.targetLanguage || "English").slice(0, 40);
+  const message = typeof body.text === "string" ? body.text.trim() : "";
+  const targetLanguage = String(body.targetLanguage || "English");
   if (!ACTIONS.has(action)) return json({ error: "Unsupported AI action." }, 400);
-  if (!message || message.length > 3000) {
+  if (!message || message.length > MAX_MESSAGE_LENGTH) {
     return json({ error: "Select a text message of up to 3,000 characters." }, 400);
+  }
+  if (action === "translate" && !LANGUAGES.has(targetLanguage)) {
+    return json({ error: "Please choose a supported translation language." }, 400);
   }
 
   const taskInstructions = {
