@@ -3052,24 +3052,38 @@ async function startEquipCall(listingId,recipientId,callType){
   if(!db||!user){alert("Please sign in before calling.");return;}
   if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){alert("Calling is not supported in this browser.");return;}
   if(emCurrentCall){alert("Please end your current call first.");return;}
+  const callerId=user.id;
+  let media=null,callRowId=null;
   try{
-    const media=await navigator.mediaDevices.getUserMedia({audio:true,video:callType==="video"});
-    const pc=new RTCPeerConnection(await rtcConfig());
+    media=await navigator.mediaDevices.getUserMedia({audio:true,video:callType==="video"});
+    if(user?.id!==callerId)throw new Error("Your account changed. Please start the call again.");
+    const config=await rtcConfig();
+    if(user?.id!==callerId)throw new Error("Your account changed. Please start the call again.");
+    const pc=new RTCPeerConnection(config);
     media.getTracks().forEach(t=>pc.addTrack(t,media));
-    emCurrentCall={pc,media,callId:null,role:"caller",listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
+    emCurrentCall={pc,media,callId:null,role:"caller",userId:callerId,listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
     setupCallMedia(callType);
     pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
-    pc.onicecandidate=e=>{if(!e.candidate||!emCurrentCall)return;const candidate=e.candidate.toJSON();if(emCurrentCall.callId)sendEquipSignal("ice",candidate).catch(console.error);else emCurrentCall.pendingIce.push(candidate)};
+    pc.onicecandidate=e=>{if(!e.candidate||!emCurrentCall||emCurrentCall.userId!==callerId)return;const candidate=e.candidate.toJSON();if(emCurrentCall.callId)sendEquipSignal("ice",candidate).catch(console.error);else emCurrentCall.pendingIce.push(candidate)};
     pc.onconnectionstatechange=()=>setCallStatus("Call status: "+pc.connectionState);
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-    const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:user.id,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
+    if(user?.id!==callerId)throw new Error("Your account changed. The call was stopped.");
+    const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:callerId,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
     if(error)throw error;
+    callRowId=row.id;
+    if(user?.id!==callerId){await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);throw new Error("Your account changed. The call was stopped.");}
     emCurrentCall.callId=row.id;
     await subscribeToEquipCall(row.id);
+    if(user?.id!==callerId)throw new Error("Your account changed. The call was stopped.");
     for(const candidate of emCurrentCall.pendingIce.splice(0))await sendEquipSignal("ice",candidate);
     await syncEquipCallState(row.id);
     setCallStatus("Calling the other participant...");
-  }catch(err){await cleanupEquipCall();alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));}
+  }catch(err){
+    if(callRowId&&user?.id!==callerId)await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);
+    if(media&&!emCurrentCall)media.getTracks().forEach(t=>t.stop());
+    await cleanupEquipCall();
+    alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));
+  }
 }
 function setupCallMedia(callType){
   const overlay=document.getElementById("emCallOverlay");overlay.classList.add("open");
@@ -3083,8 +3097,8 @@ function setupCallMedia(callType){
 }
 function setCallStatus(text){const e=document.getElementById("emCallStatus");if(e)e.textContent=text;}
 async function sendEquipSignal(type,payload){
-  if(!emCurrentCall?.callId)return;
-  const {error}=await db.from("call_signals").insert({call_id:emCurrentCall.callId,sender_id:user.id,signal_type:type,payload});
+  if(!emCurrentCall?.callId||!emCurrentCall.userId||user?.id!==emCurrentCall.userId)return;
+  const {error}=await db.from("call_signals").insert({call_id:emCurrentCall.callId,sender_id:emCurrentCall.userId,signal_type:type,payload});
   if(error)throw error;
 }
 async function subscribeToEquipCall(callId){
@@ -3108,8 +3122,10 @@ async function syncEquipCallState(callId){
   if(emCurrentCall?.role==="caller"&&data.answer&&!emCurrentCall.pc.remoteDescription){await emCurrentCall.pc.setRemoteDescription(data.answer);for(const c of emCurrentCall.pendingRemoteIce.splice(0))await emCurrentCall.pc.addIceCandidate(c);}
 }
 async function syncExistingEquipSignals(callId){
-  const {data,error}=await db.from("call_signals").select("id,sender_id,signal_type,payload").eq("call_id",callId).neq("sender_id",user.id).order("created_at",{ascending:true});
-  if(error||!emCurrentCall)return;
+  const activeCallUserId=emCurrentCall?.userId;
+  if(!activeCallUserId||user?.id!==activeCallUserId)return;
+  const {data,error}=await db.from("call_signals").select("id,sender_id,signal_type,payload").eq("call_id",callId).neq("sender_id",activeCallUserId).order("created_at",{ascending:true});
+  if(error||!emCurrentCall||emCurrentCall.userId!==activeCallUserId)return;
   for(const sig of data||[]){if(emCurrentCall.seenSignals.has(sig.id))continue;emCurrentCall.seenSignals.add(sig.id);if(sig.signal_type==="ice"&&sig.payload){try{if(!emCurrentCall.pc.remoteDescription)emCurrentCall.pendingRemoteIce.push(sig.payload);else await emCurrentCall.pc.addIceCandidate(sig.payload);}catch(e){console.warn("Stored ICE candidate could not be applied",e);}}}
 }
 async function loadIncomingEquipCalls(){
@@ -3259,13 +3275,16 @@ async function loadAccountVerification(){
 
 async function loadSellerProfile(){
   if(!db||!user)return;
+  const activeUserId=user.id;
   await locationReady;
+  if(user?.id!==activeUserId)return;
 
   const {data,error}=await db.from("profiles")
     .select("business_name,seller_type,country,state,city,postal_code,location_address,phone,website,bio")
-    .eq("id",user.id)
+    .eq("id",activeUserId)
     .maybeSingle();
 
+  if(user?.id!==activeUserId)return;
   if(error){
     console.error("Profile loading error:",error.message);
     return;
@@ -3276,6 +3295,7 @@ async function loadSellerProfile(){
   document.getElementById("profileBusinessName").value=data.business_name||"";
   document.getElementById("profileSellerType").value=data.seller_type||"Individual";
   await setLocationValues("profile",data);
+  if(user?.id!==activeUserId)return;
   document.getElementById("profilePhone").value=data.phone||"";
   document.getElementById("profileWebsite").value=data.website||"";
   document.getElementById("profileBio").value=data.bio||"";
@@ -3328,11 +3348,12 @@ async function loadMine(){
     document.getElementById("myListings").textContent="Connect database and sign in.";
     return;
   }
-
+  const activeUserId=user.id;
   const {data,error}=await db.from("listings")
     .select("id,title,status,price,currency,category,country,state,city,postal_code,location_address,description,image_urls")
-    .eq("seller_id",user.id)
+    .eq("seller_id",activeUserId)
     .order("created_at",{ascending:false});
+  if(user?.id!==activeUserId)return;
 
   document.getElementById("myListings").innerHTML=
     error ? safe(error.message) :
