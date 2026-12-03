@@ -1308,13 +1308,14 @@ const VERIFICATION_BUCKET="seller-verification-documents";
   const BUYER_VERIFICATION_BUCKET = "buyer-verification-documents";
 let currentBuyerVerification = null;
 let currentSellerVerification=null;
+let currentSellerVerificationUserId=null;
 
 async function loadSellerVerification(){
  const statusBox=document.getElementById("sellerVerificationStatus");
  const form=document.getElementById("sellerVerificationForm");
  const submit=document.getElementById("sellerVerificationSubmit");
  if(!statusBox||!form)return;
- if(!db||!user){statusBox.textContent="Sign in to submit a seller verification application.";form.style.display="none";return}
+ if(!db||!user){currentSellerVerification=null;currentSellerVerificationUserId=null;statusBox.textContent="Sign in to submit a seller verification application.";form.style.display="none";return}
  form.style.display="block";
  statusBox.textContent="Checking your application...";
  const checkedUser=user.id;
@@ -1322,6 +1323,7 @@ async function loadSellerVerification(){
  if(user?.id!==checkedUser)return;
  if(error){statusBox.textContent="Could not load verification status: "+error.message;return}
  currentSellerVerification=data||null;
+ currentSellerVerificationUserId=checkedUser;
  if(!data){
   statusBox.innerHTML='<span class="status-pill">Not submitted</span><p class="muted">Complete the form below to apply for seller verification.</p>';
   submit.disabled=false;submit.textContent="Submit for verification";
@@ -1408,15 +1410,17 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
  const msg=document.getElementById("sellerVerificationMsg");
  const submit=document.getElementById("sellerVerificationSubmit");
  if(!db||!user){msg.textContent="Please sign in before submitting.";return}
+ const applicantId=user.id;
+ const existingApplication=currentSellerVerificationUserId===applicantId?currentSellerVerification:null;
  const f=e.target;
  const file=f.elements.document.files[0];
- if(!currentSellerVerification&&!file){msg.textContent="Please choose a supporting document.";return}
+ if(!existingApplication&&!file){msg.textContent="Please choose a supporting document.";return}
  if(file){
   const allowed=["application/pdf","image/jpeg","image/png","image/webp"];
   if(!allowed.includes(file.type)){msg.textContent="Choose a PDF, JPG, PNG or WebP file.";return}
   if(file.size>10*1024*1024){msg.textContent="The document must be 10 MB or smaller.";return}
  }
- if(currentSellerVerification&&["approved","reviewing"].includes(currentSellerVerification.status)){
+ if(existingApplication&&["approved","reviewing"].includes(existingApplication.status)){
   msg.textContent="Your application is already being reviewed or has been approved.";return
  }
  const websiteValue=f.elements.website.value.trim();
@@ -1427,11 +1431,11 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
  let newlyUploadedPath=null;
  let databaseSaved=false;
  try{
-  let documentPath=currentSellerVerification?.document_path||null;
-  let documentName=currentSellerVerification?.document_name||null;
+  let documentPath=existingApplication?.document_path||null;
+  let documentName=existingApplication?.document_name||null;
   if(file){
    const cleanName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);
-   documentPath=`${user.id}/${crypto.randomUUID()}_${cleanName}`;
+   documentPath=`${applicantId}/${crypto.randomUUID()}_${cleanName}`;
    newlyUploadedPath=documentPath;
    const {error:uploadError}=await db.storage.from(VERIFICATION_BUCKET).upload(documentPath,file,{contentType:file.type,upsert:false});
    if(uploadError)throw uploadError;
@@ -1448,29 +1452,30 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
    document_name:documentName,
    status:"pending"
   };
+  if(user?.id!==applicantId)throw new Error("Your account changed. Please sign in again before submitting.");
   let result;
-  if(currentSellerVerification){
-   result=await db.from("seller_verifications").update(payload).eq("seller_id",user.id);
+  if(existingApplication){
+   result=await db.from("seller_verifications").update(payload).eq("seller_id",applicantId);
   }else{
-   result=await db.from("seller_verifications").insert({...payload,seller_id:user.id});
+   result=await db.from("seller_verifications").insert({...payload,seller_id:applicantId});
   }
   if(result.error)throw result.error;
   databaseSaved=true;
-  if(newlyUploadedPath&&currentSellerVerification?.document_path&&
-     newlyUploadedPath!==currentSellerVerification.document_path){
+  if(newlyUploadedPath&&existingApplication?.document_path&&
+     newlyUploadedPath!==existingApplication.document_path){
    const {error:oldFileError}=await db.storage.from(VERIFICATION_BUCKET)
-    .remove([currentSellerVerification.document_path]);
+    .remove([existingApplication.document_path]);
    if(oldFileError)console.warn("The previous verification document could not be cleaned up:",oldFileError.message);
   }
   msg.textContent="Your seller verification application has been submitted.";
   f.reset();
-  await loadSellerVerification();
+  if(user?.id===applicantId)await loadSellerVerification();
  }catch(err){
   if(newlyUploadedPath&&!databaseSaved){
    const {error:cleanupError}=await db.storage.from(VERIFICATION_BUCKET).remove([newlyUploadedPath]);
    if(cleanupError)console.warn("Could not clean up an unused verification upload:",cleanupError.message);
   }
-  msg.textContent="Could not submit application: "+(err?.message||"Please try again.");
+  if(user?.id===applicantId)msg.textContent="Could not submit application: "+(err?.message||"Please try again.");
  }finally{submit.disabled=false}
 });
 
@@ -1485,6 +1490,7 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
     return;
   }
 
+  const applicantId = user.id;
   const fullName = document.getElementById("buyerFullName").value.trim();
   const country = document.getElementById("buyerCountry").value.trim();
   const phone = document.getElementById("buyerPhone").value.trim();
@@ -1514,11 +1520,12 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
     const { data: existing, error: checkError } = await db
       .from("buyer_verification_requests")
       .select("id,status")
-      .eq("buyer_id", user.id)
+      .eq("buyer_id", applicantId)
       .in("status", ["pending", "approved"])
       .limit(1);
 
     if (checkError) throw checkError;
+    if (user?.id !== applicantId) throw new Error("Your account changed. Please sign in again before submitting.");
 
     if (existing && existing.length > 0) {
       msg.textContent = "You already have a pending or approved application.";
@@ -1526,7 +1533,7 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
     }
 
     const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
-    uploadedPath = `${user.id}/${crypto.randomUUID()}_${cleanName}`;
+    uploadedPath = `${applicantId}/${crypto.randomUUID()}_${cleanName}`;
 
     const { error: uploadError } = await db.storage
       .from(BUYER_VERIFICATION_BUCKET)
@@ -1536,11 +1543,12 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
       });
 
     if (uploadError) throw uploadError;
+    if (user?.id !== applicantId) throw new Error("Your account changed. Please sign in again before submitting.");
 
     const { error: insertError } = await db
       .from("buyer_verification_requests")
       .insert({
-        buyer_id: user.id,
+        buyer_id: applicantId,
         full_name: fullName,
         country: country,
         phone: phone,
@@ -1550,11 +1558,12 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
       });
 
     if (insertError) throw insertError;
+    if (user?.id !== applicantId) throw new Error("Your account changed. Please sign in again.");
 
-    msg.textContent = "Your buyer verification application was submitted successfully.";
+    if (user?.id === applicantId) msg.textContent = "Your buyer verification application was submitted successfully.";
     e.target.reset();
 
-    if (typeof loadBuyerVerification === "function") {
+    if (user?.id === applicantId && typeof loadBuyerVerification === "function") {
       await loadBuyerVerification();
     }
 
@@ -1563,7 +1572,7 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
       await db.storage.from(BUYER_VERIFICATION_BUCKET).remove([uploadedPath]);
     }
 
-    msg.textContent = "Could not submit application: " + (err.message || "Please try again.");
+    if (user?.id === applicantId) msg.textContent = "Could not submit application: " + (err.message || "Please try again.");
 
   } finally {
     submit.disabled = false;
