@@ -2103,6 +2103,19 @@ function init(){
           emLocationShareId=null;
           emLocationOwnerId=null;
           if(emCommChannel){await db.removeChannel(emCommChannel);emCommChannel=null;}
+          currentSellerVerification=null;
+          currentSellerVerificationUserId=null;
+          currentBuyerVerification=null;
+          const sellerForm=document.getElementById("sellerVerificationForm");
+          const buyerForm=document.getElementById("buyerVerificationForm");
+          if(sellerForm)sellerForm.reset();
+          if(buyerForm)buyerForm.reset();
+          ["profileBusinessName","profileCountry","profileState","profileCity","profilePhone","profilePostalCode","profileAddress","profileWebsite","profileBio"].forEach(id=>{
+            const field=document.getElementById(id);
+            if(field)field.value="";
+          });
+          const profileStatus=document.getElementById("profileStatus");
+          if(profileStatus)profileStatus.textContent="";
         }
         if(user?.id!==nextUser?.id)return;
         startMessageNotifications();
@@ -2113,6 +2126,13 @@ function init(){
         }
         checkAdminAccess();
         loadAccountVerification();
+        if(accountChanged&&document.getElementById("dashboard")?.style.display==="block"){
+          loadSellerVerification();
+          loadBuyerVerification();
+          loadSellerProfile();
+          loadMine();
+          loadMessages();
+        }
         if(_e==="INITIAL_SESSION")loadListings();
       },0);
     });
