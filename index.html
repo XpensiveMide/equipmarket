@@ -3007,14 +3007,32 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));
   }
 }
-function rtcConfig(){return {iceServers:[...EM_RTC_CONFIG.iceServers,...EM_TURN_SERVERS]};}
+async function rtcConfig(){
+  const fallback={iceServers:[...EM_RTC_CONFIG.iceServers,...EM_TURN_SERVERS]};
+  if(!db||!user)return fallback;
+  try{
+    const {data:{session}}=await db.auth.getSession();
+    if(!session?.access_token)return fallback;
+    const response=await fetch("/api/turn-credentials",{
+      method:"POST",
+      headers:{Authorization:"Bearer "+session.access_token}
+    });
+    if(!response.ok)throw new Error("Temporary calling credentials unavailable");
+    const payload=await response.json();
+    if(!Array.isArray(payload.iceServers)||!payload.iceServers.length)throw new Error("No relay servers returned");
+    return {iceServers:[...EM_RTC_CONFIG.iceServers,...payload.iceServers]};
+  }catch(error){
+    console.warn("EquipMarket TURN fallback:",error?.message||error);
+    return fallback;
+  }
+}
 async function startEquipCall(listingId,recipientId,callType){
   if(!db||!user){alert("Please sign in before calling.");return;}
   if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){alert("Calling is not supported in this browser.");return;}
   if(emCurrentCall){alert("Please end your current call first.");return;}
   try{
     const media=await navigator.mediaDevices.getUserMedia({audio:true,video:callType==="video"});
-    const pc=new RTCPeerConnection(rtcConfig());
+    const pc=new RTCPeerConnection(await rtcConfig());
     media.getTracks().forEach(t=>pc.addTrack(t,media));
     emCurrentCall={pc,media,callId:null,role:"caller",listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
     setupCallMedia(callType);
@@ -3085,7 +3103,7 @@ async function answerEquipCall(callId){
     const {data:row,error}=await db.from("call_sessions").select("*").eq("id",callId).single();if(error)throw error;
     if(row.callee_id!==user.id||row.status!=="ringing")throw new Error("This call is no longer available.");
     const media=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});
-    const pc=new RTCPeerConnection(rtcConfig());media.getTracks().forEach(t=>pc.addTrack(t,media));
+    const pc=new RTCPeerConnection(await rtcConfig());media.getTracks().forEach(t=>pc.addTrack(t,media));
     emCurrentCall={pc,media,callId,role:"callee",listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
     setupCallMedia(row.call_type);pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
     pc.onicecandidate=e=>{if(e.candidate)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
