@@ -1439,6 +1439,7 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
    newlyUploadedPath=documentPath;
    const {error:uploadError}=await db.storage.from(VERIFICATION_BUCKET).upload(documentPath,file,{contentType:file.type,upsert:false});
    if(uploadError)throw uploadError;
+   if(user?.id!==applicantId)throw new Error("Your account changed. Please sign in again before submitting.");
    documentName=file.name;
   }
   const payload={
@@ -1467,9 +1468,11 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
     .remove([existingApplication.document_path]);
    if(oldFileError)console.warn("The previous verification document could not be cleaned up:",oldFileError.message);
   }
-  msg.textContent="Your seller verification application has been submitted.";
-  f.reset();
-  if(user?.id===applicantId)await loadSellerVerification();
+  if(user?.id===applicantId){
+   msg.textContent="Your seller verification application has been submitted.";
+   f.reset();
+   await loadSellerVerification();
+  }
  }catch(err){
   if(newlyUploadedPath&&!databaseSaved){
    const {error:cleanupError}=await db.storage.from(VERIFICATION_BUCKET).remove([newlyUploadedPath]);
@@ -1558,7 +1561,6 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
       });
 
     if (insertError) throw insertError;
-    if (user?.id !== applicantId) throw new Error("Your account changed. Please sign in again.");
 
     if (user?.id === applicantId) msg.textContent = "Your buyer verification application was submitted successfully.";
     e.target.reset();
