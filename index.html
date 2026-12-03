@@ -2082,7 +2082,12 @@ async function loadListings(){
 
   if(category!=="All") query=query.eq("category",category);
 
-  let q=document.getElementById("q").value.trim();
+  // Keep user-entered punctuation from being interpreted as PostgREST
+  // filter syntax inside the .or() expression.
+  let q=document.getElementById("q").value
+    .replace(/[,%_()\\"]/g," ")
+    .replace(/\\s+/g," ")
+    .trim();
 
   if(q){
     query=query.or(`title.ilike.%${q}%,city.ilike.%${q}%,country.ilike.%${q}%,description.ilike.%${q}%`);
