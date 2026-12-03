@@ -2336,7 +2336,9 @@ function render(items){
 
 
 
+let sellerProfileLoadGeneration=0;
 async function viewSellerProfile(sellerId){
+  const requestGeneration=++sellerProfileLoadGeneration;
   if(!db || !sellerId || sellerId==="undefined"){
     alert("Seller profiles are available when EquipMarket is connected to the database.");
     return;
@@ -2355,6 +2357,7 @@ async function viewSellerProfile(sellerId){
     .eq("id",sellerId)
     .maybeSingle();
 
+  if(requestGeneration!==sellerProfileLoadGeneration)return;
   if(profileError||!profile){
     profileSection.innerHTML="<p>Seller profile could not be loaded.</p><button onclick='closeSellerProfile()'>Back to listings</button>";
     return;
@@ -2366,6 +2369,7 @@ async function viewSellerProfile(sellerId){
     .eq("status","active")
     .order("created_at",{ascending:false});
 
+  if(requestGeneration!==sellerProfileLoadGeneration)return;
   if(listingsError){
     profileSection.innerHTML="<p>Seller equipment could not be loaded. Please try again.</p><button onclick='closeSellerProfile()'>Back to listings</button>";
     return;
@@ -2376,6 +2380,7 @@ async function viewSellerProfile(sellerId){
     {p_seller_id:sellerId}
   );
 
+  if(requestGeneration!==sellerProfileLoadGeneration)return;
   const sellerVerification =
     !verificationError && verificationData?.length
       ? verificationData[0]
@@ -2532,6 +2537,7 @@ async function viewSellerProfile(sellerId){
 }
 
 function closeSellerProfile(){
+sellerProfileLoadGeneration++;
 document.getElementById("publicSellerProfile").style.display="none";
 document.getElementById("grid").style.display="grid";
 }
