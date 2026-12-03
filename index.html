@@ -3015,7 +3015,7 @@ async function hydrateVoiceNotePlayers(activeUserId=user?.id,loadGeneration=mess
     const card=player.closest(".em-voice-card");
     player.addEventListener("loadedmetadata",()=>{if(user?.id!==activeUserId||!player.isConnected)return;const total=card?.querySelector(".em-voice-total");if(total&&Number.isFinite(player.duration))total.textContent=formatEquipAudioTime(player.duration);});
     player.addEventListener("timeupdate",()=>{if(user?.id!==activeUserId||!player.isConnected||!card)return;const progress=card.querySelector(".em-voice-progress");const current=card.querySelector(".em-voice-current");if(progress)progress.value=player.duration?player.currentTime/player.duration*100:0;if(current)current.textContent=formatEquipAudioTime(player.currentTime);});
-    player.addEventListener("ended",()=>{if(!player.isConnected)return;const play=card?.querySelector(".em-voice-play");if(play)play.textContent="▶";if(card?.querySelector(".em-voice-progress"))card.querySelector(".em-voice-progress").value=0;});
+    player.addEventListener("ended",()=>{if(user?.id!==activeUserId||loadGeneration!==messageLoadGeneration||!player.isConnected)return;const play=card?.querySelector(".em-voice-play");if(play)play.textContent="▶";if(card?.querySelector(".em-voice-progress"))card.querySelector(".em-voice-progress").value=0;});
   }));
 }
 function formatEquipAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
@@ -3403,6 +3403,7 @@ async function stopEquipLiveLocation(){
     const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
     if(error)console.warn("Could not stop location sharing:",error.message);
   }
+  if(ownerId&&user?.id!==ownerId)return;
   document.querySelectorAll(".conversation .location-share-owner-status").forEach(status=>{status.textContent="";});
 }
 async function loadSharedEquipLocations(){
