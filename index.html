@@ -2849,14 +2849,9 @@ document.getElementById("messageInbox")?.addEventListener("submit",async event=>
   submit.textContent="Sending...";
   if(status)status.textContent="Sending securely...";
   try{
-    const {data:listing,error:listingError}=await db.from("listings")
-      .select("id,status")
-      .eq("id",listingId)
-      .maybeSingle();
-    if(listingError)throw listingError;
-    if(!listing||listing.status!=="active"){
-      throw new Error("This listing is no longer active, so this conversation cannot accept replies.");
-    }
+    // Existing conversations must remain usable even if a listing is later
+    // paused, sold, or archived. The participants were established when the
+    // enquiry was created; do not block their follow-up messages on listing status.
     const {error}=await db.from("messages").insert({
       listing_id:listingId,
       sender_id:senderId,
