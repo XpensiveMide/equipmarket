@@ -2966,15 +2966,19 @@ document.getElementById("messageInbox")?.addEventListener("submit",async event=>
       message
     });
     if(error)throw error;
+    if(user?.id!==senderId)return;
     form.reset();
     showMessageNotice("Reply sent","Your reply has been delivered to the other participant.");
     await loadMessages();
   }catch(error){
+    if(user?.id!==senderId)return;
     console.error("Conversation reply error:",error);
     if(status)status.textContent="Could not send reply: "+(error?.message||"Please try again.");
   }finally{
-    submit.disabled=false;
-    submit.textContent="Send reply";
+    if(user?.id===senderId){
+      submit.disabled=false;
+      submit.textContent="Send reply";
+    }
   }
 });
 
