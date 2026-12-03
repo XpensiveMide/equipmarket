@@ -692,6 +692,21 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
 
 .location-postal-row{display:flex;gap:8px;align-items:stretch;margin:6px 0 12px}.location-postal-row input{flex:1;min-width:0}.location-postal-row button{white-space:nowrap}@media(max-width:520px){.location-postal-row{flex-direction:column}.location-postal-row button{width:100%}}
+
+/* EquipMarket secure communication upgrade */
+.communication-tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px 15px;border-top:1px solid var(--line);background:#fbfcfe}
+.communication-tools button{font-size:13px;padding:9px 11px}
+.voice-note-player{display:block;max-width:100%;margin-top:7px}
+.voice-note-label{font-size:12px;color:var(--muted)}
+.call-status,.location-status{font-size:12px;color:var(--muted);padding:6px 15px}
+.incoming-call{margin:10px 15px;padding:12px;border:1px solid var(--orange);border-radius:9px;background:#fff8ed}
+.em-call-overlay{position:fixed;inset:0;background:#071727eF;z-index:1000;display:none;align-items:center;justify-content:center;padding:16px}
+.em-call-overlay.open{display:flex}.em-call-card{width:min(620px,100%);background:#fff;border-radius:14px;padding:18px}
+.em-call-videos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.em-call-videos video{width:100%;min-height:150px;max-height:300px;background:#101820;border-radius:9px;object-fit:cover}
+.em-call-actions{display:flex;gap:8px;flex-wrap:wrap}.em-call-actions button{flex:1}
+@media(max-width:560px){.em-call-videos{grid-template-columns:1fr}.em-call-videos video{max-height:220px}}
+
 </style>
 </head>
 <body>
@@ -1947,7 +1962,9 @@ function init(){
     db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
     db.auth.onAuthStateChange((_e,s)=>{
+      const previousUser=user;
       user=s?.user||null;
+      if(previousUser&&!user){cleanupEquipCall();stopEquipLiveLocation();if(emCommChannel){db.removeChannel(emCommChannel);emCommChannel=null;}}
       isAdmin=false;
       updateNav();
       startMessageNotifications();
@@ -2627,8 +2644,14 @@ async function loadMessages(){
   }
   if(!data||!data.length){
     box.textContent="No enquiries yet. Messages about your listings will appear here.";
+    await loadIncomingEquipCalls();
     return;
   }
+  const messageIds=data.map(m=>m.id);
+  let attachmentsByMessage={};
+  const {data:attachments, error:attachmentError}=await db.from("message_attachments").select("id,message_id,storage_path,mime_type,duration_seconds").in("message_id",messageIds);
+  if(attachmentError){console.warn("Voice-note attachments could not be loaded:",attachmentError.message);}
+  else (attachments||[]).forEach(a=>{(attachmentsByMessage[a.message_id] ||= []).push(a)});
 
   const conversations=new Map();
   data.forEach(m=>{
@@ -2660,6 +2683,7 @@ async function loadMessages(){
               <span>${safe(m.created_at?new Date(m.created_at).toLocaleString():"Date unavailable")}</span>
             </div>
             <p>${safe(m.message)}</p>
+            ${(attachmentsByMessage[m.id]||[]).map(a=>`<div class="voice-note-label">Voice note · ${Math.max(1,Math.round(Number(a.duration_seconds)||0))} sec</div><audio class="voice-note-player" controls preload="none" data-storage-path="${safe(a.storage_path)}"></audio>`).join("")}
           </div>
         `).join("")}
       </div>
@@ -2669,8 +2693,20 @@ async function loadMessages(){
         <div class="formrow"><button type="submit">Send reply</button></div>
         <p class="muted reply-status" aria-live="polite"></p>
       </form>
+      <div class="communication-tools">
+        <button type="button" class="secondary" onclick="recordEquipVoiceNote(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">🎙 Voice note</button>
+        <button type="button" class="secondary" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','audio')">☎ Voice call</button>
+        <button type="button" class="secondary" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','video')">▣ Video call</button>
+        <button type="button" class="secondary" onclick="startEquipLiveLocation(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">⌖ Share live location</button>
+      </div>
+      <div class="call-status" id="call-status-${safe(conversation.key)}" aria-live="polite">Calls and location sharing are private and require your permission.</div>
+      <div class="location-status" id="location-status-${safe(conversation.key)}" aria-live="polite"></div>
     </section>
   `).join("");
+  await loadIncomingEquipCalls();
+  subscribeEquipCommunication();
+  loadSharedEquipLocations();
+  await hydrateVoiceNotePlayers();
 }
 
 // Delegated handler keeps reply forms working after conversations refresh.
@@ -2730,6 +2766,185 @@ document.getElementById("messageInbox")?.addEventListener("submit",async event=>
     submit.textContent="Send reply";
   }
 });
+
+/* ---------------- EquipMarket messaging media, calls and live location ---------------- */
+const EM_VOICE_BUCKET="equipmarket-voice-notes";
+const EM_RTC_CONFIG={iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}]};
+// For dependable worldwide calling, configure a TURN provider here and add the same
+// credentials in the Supabase Edge Function / secret store if server-side signaling is added.
+const EM_TURN_SERVERS=[];
+let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null;
+let emVoiceChunks=[];
+function getVoiceNoteUrl(path){
+  if(!db||!path)return "";
+  const {data}=db.storage.from(EM_VOICE_BUCKET).getPublicUrl("__private__");
+  // Private bucket: a short-lived signed URL is requested by the dedicated player loader.
+  return "";
+}
+async function hydrateVoiceNotePlayers(){
+  if(!db||!user)return;
+  document.querySelectorAll("audio.voice-note-player[data-storage-path]").forEach(async player=>{
+    const {data,error}=await db.storage.from(EM_VOICE_BUCKET).createSignedUrl(player.dataset.storagePath,300);
+    if(!error&&data?.signedUrl)player.src=data.signedUrl;
+  });
+}
+async function recordEquipVoiceNote(button,listingId,recipientId){
+  if(!db||!user){alert("Please sign in to send a voice note.");return;}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){alert("Voice recording is not supported by this browser. Please use an updated browser over HTTPS.");return;}
+  if(emRecorder&&emRecorder.state==="recording"){
+    emRecorder.stop();button.textContent="🎙 Voice note";button.disabled=true;return;
+  }
+  try{
+    emRecordingStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    emVoiceChunks=[];emRecorder=new MediaRecorder(emRecordingStream);
+    const startedAt=Date.now();
+    emRecorder.ondataavailable=e=>{if(e.data?.size)emVoiceChunks.push(e.data)};
+    emRecorder.onerror=e=>{console.error("Voice recording error",e);alert("Voice recording failed.")};
+    emRecorder.onstop=async()=>{
+      button.disabled=true;button.textContent="Uploading voice note...";
+      try{
+        const blob=new Blob(emVoiceChunks,{type:emRecorder.mimeType||"audio/webm"});
+        const duration=Math.min(300,Math.round((Date.now()-startedAt)/1000));
+        if(!blob.size)throw new Error("The recording is empty.");
+        if(blob.size>12*1024*1024)throw new Error("Voice notes must be 12 MB or smaller.");
+        const ext=(blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm");
+        const contentType=(blob.type||"audio/webm").split(";")[0].trim();
+        const path=`${user.id}/${listingId}/${crypto.randomUUID()}.${ext}`;
+        const {error:upErr}=await db.storage.from(EM_VOICE_BUCKET).upload(path,blob,{contentType,upsert:false});
+        if(upErr)throw upErr;
+        const {data:msg,error:msgErr}=await db.from("messages").insert({listing_id:listingId,sender_id:user.id,recipient_id:recipientId,message:"🎙 Voice note"}).select("id").single();
+        if(msgErr)throw msgErr;
+        const {error:attErr}=await db.from("message_attachments").insert({message_id:msg.id,listing_id:listingId,sender_id:user.id,recipient_id:recipientId,storage_path:path,mime_type:contentType,duration_seconds:duration});
+        if(attErr){await db.storage.from(EM_VOICE_BUCKET).remove([path]);throw attErr;}
+        await loadMessages();
+      }catch(err){alert("Could not send voice note: "+(err?.message||"Please try again."));}
+      finally{emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;emRecorder=null;emVoiceChunks=[];button.disabled=false;button.textContent="🎙 Voice note";}
+    };
+    emRecorder.start();button.textContent="■ Stop recording";
+  }catch(err){alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));}
+}
+function rtcConfig(){return {iceServers:[...EM_RTC_CONFIG.iceServers,...EM_TURN_SERVERS]};}
+async function startEquipCall(listingId,recipientId,callType){
+  if(!db||!user){alert("Please sign in before calling.");return;}
+  if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){alert("Calling is not supported in this browser.");return;}
+  if(emCurrentCall){alert("Please end your current call first.");return;}
+  try{
+    const media=await navigator.mediaDevices.getUserMedia({audio:true,video:callType==="video"});
+    const pc=new RTCPeerConnection(rtcConfig());
+    media.getTracks().forEach(t=>pc.addTrack(t,media));
+    emCurrentCall={pc,media,callId:null,role:"caller",listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
+    setupCallMedia(callType);
+    pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
+    pc.onicecandidate=e=>{if(!e.candidate||!emCurrentCall)return;const candidate=e.candidate.toJSON();if(emCurrentCall.callId)sendEquipSignal("ice",candidate).catch(console.error);else emCurrentCall.pendingIce.push(candidate)};
+    pc.onconnectionstatechange=()=>setCallStatus("Call status: "+pc.connectionState);
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:user.id,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
+    if(error)throw error;
+    emCurrentCall.callId=row.id;
+    await subscribeToEquipCall(row.id);
+    for(const candidate of emCurrentCall.pendingIce.splice(0))await sendEquipSignal("ice",candidate);
+    await syncEquipCallState(row.id);
+    setCallStatus("Calling the other participant...");
+  }catch(err){await cleanupEquipCall();alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));}
+}
+function setupCallMedia(callType){
+  const overlay=document.getElementById("emCallOverlay");overlay.classList.add("open");
+  document.getElementById("emCallTitle").textContent=callType==="video"?"EquipMarket video call":"EquipMarket voice call";
+  document.getElementById("emLocalVideo").srcObject=emCurrentCall?.media||null;
+  document.getElementById("emRemoteVideo").style.display=callType==="video"?"block":"none";
+  document.getElementById("emLocalVideo").style.display=callType==="video"?"block":"none";
+  document.getElementById("emMuteButton").style.display="inline-block";
+  document.getElementById("emCameraButton").style.display=callType==="video"?"inline-block":"none";
+  setCallStatus("Waiting for connection...");
+}
+function setCallStatus(text){const e=document.getElementById("emCallStatus");if(e)e.textContent=text;}
+async function sendEquipSignal(type,payload){
+  if(!emCurrentCall?.callId)return;
+  const {error}=await db.from("call_signals").insert({call_id:emCurrentCall.callId,sender_id:user.id,signal_type:type,payload});
+  if(error)throw error;
+}
+async function subscribeToEquipCall(callId){
+  if(emCallChannel)await db.removeChannel(emCallChannel);
+  emCallChannel=db.channel("equip-call-"+callId)
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"call_sessions",filter:"id=eq."+callId},async p=>{
+      const row=p.new;
+      if(row.status==="ended"||row.status==="declined"||row.status==="missed"){setCallStatus("Call "+row.status+".");setTimeout(cleanupEquipCall,900);return;}
+      if(emCurrentCall?.role==="caller"&&row.answer&&!emCurrentCall.pc.currentRemoteDescription){await emCurrentCall.pc.setRemoteDescription(row.answer);for(const c of emCurrentCall.pendingRemoteIce.splice(0))await emCurrentCall.pc.addIceCandidate(c);setCallStatus("Connected or negotiating...");}
+    })
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"call_signals",filter:"call_id=eq."+callId},async p=>{
+      const sig=p.new;if(!emCurrentCall||sig.sender_id===user.id||emCurrentCall.seenSignals.has(sig.id))return;emCurrentCall.seenSignals.add(sig.id);
+      try{if(sig.signal_type==="ice"&&sig.payload){if(!emCurrentCall.pc.remoteDescription)emCurrentCall.pendingRemoteIce.push(sig.payload);else await emCurrentCall.pc.addIceCandidate(sig.payload);}}catch(e){console.warn("ICE candidate could not be applied",e)}
+    }).subscribe();
+  await syncExistingEquipSignals(callId);
+}
+async function syncEquipCallState(callId){
+  const {data,error}=await db.from("call_sessions").select("status,answer").eq("id",callId).maybeSingle();
+  if(error||!data)return;
+  if(data.status==="declined"||data.status==="ended"||data.status==="missed"){setCallStatus("Call "+data.status+".");return;}
+  if(emCurrentCall?.role==="caller"&&data.answer&&!emCurrentCall.pc.remoteDescription){await emCurrentCall.pc.setRemoteDescription(data.answer);for(const c of emCurrentCall.pendingRemoteIce.splice(0))await emCurrentCall.pc.addIceCandidate(c);}
+}
+async function syncExistingEquipSignals(callId){
+  const {data,error}=await db.from("call_signals").select("id,sender_id,signal_type,payload").eq("call_id",callId).neq("sender_id",user.id).order("created_at",{ascending:true});
+  if(error||!emCurrentCall)return;
+  for(const sig of data||[]){if(emCurrentCall.seenSignals.has(sig.id))continue;emCurrentCall.seenSignals.add(sig.id);if(sig.signal_type==="ice"&&sig.payload){try{if(!emCurrentCall.pc.remoteDescription)emCurrentCall.pendingRemoteIce.push(sig.payload);else await emCurrentCall.pc.addIceCandidate(sig.payload);}catch(e){console.warn("Stored ICE candidate could not be applied",e);}}}
+}
+async function loadIncomingEquipCalls(){
+  if(!db||!user)return;
+  const {data,error}=await db.from("call_sessions").select("id,listing_id,caller_id,call_type,created_at").eq("callee_id",user.id).eq("status","ringing").order("created_at",{ascending:false}).limit(5);
+  if(error){console.warn("Incoming calls unavailable:",error.message);return;}
+  const box=document.getElementById("messageInbox");if(!box)return;
+  box.querySelectorAll(".incoming-call").forEach(x=>x.remove());
+  (data||[]).forEach(c=>{const node=document.createElement("div");node.className="incoming-call";node.innerHTML=`<b>Incoming ${c.call_type==="video"?"video":"voice"} call</b><p class="muted">A buyer or seller is calling about an equipment conversation.</p><button type="button" onclick="answerEquipCall('${safe(c.id)}')">Accept</button> <button type="button" class="secondary" onclick="declineEquipCall('${safe(c.id)}')">Decline</button>`;box.prepend(node)});
+}
+async function answerEquipCall(callId){
+  try{
+    const {data:row,error}=await db.from("call_sessions").select("*").eq("id",callId).single();if(error)throw error;
+    if(row.callee_id!==user.id||row.status!=="ringing")throw new Error("This call is no longer available.");
+    const media=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});
+    const pc=new RTCPeerConnection(rtcConfig());media.getTracks().forEach(t=>pc.addTrack(t,media));
+    emCurrentCall={pc,media,callId,role:"callee",listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
+    setupCallMedia(row.call_type);pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
+    pc.onicecandidate=e=>{if(e.candidate)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
+    pc.onconnectionstatechange=()=>setCallStatus("Call status: "+pc.connectionState);
+    await pc.setRemoteDescription(row.offer);const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+    const {error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId);if(updateError)throw updateError;
+    await subscribeToEquipCall(callId);await loadIncomingEquipCalls();
+  }catch(err){alert("Could not answer call: "+(err?.message||"Please try again."));await cleanupEquipCall();}
+}
+async function declineEquipCall(callId){const {error}=await db.from("call_sessions").update({status:"declined"}).eq("id",callId);if(error)alert(error.message);await loadIncomingEquipCalls();}
+async function endEquipCall(){if(emCurrentCall?.callId)await db.from("call_sessions").update({status:"ended"}).eq("id",emCurrentCall.callId);await cleanupEquipCall();}
+async function cleanupEquipCall(){if(emCallChannel){await db.removeChannel(emCallChannel);emCallChannel=null;}if(emCurrentCall){emCurrentCall.pc?.close();emCurrentCall.media?.getTracks().forEach(t=>t.stop());}emCurrentCall=null;document.getElementById("emCallOverlay")?.classList.remove("open");document.getElementById("emLocalVideo").srcObject=null;document.getElementById("emRemoteVideo").srcObject=null;}
+function toggleCallMute(){const tracks=emCurrentCall?.media?.getAudioTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emMuteButton").textContent=tracks.some(t=>!t.enabled)?"Unmute microphone":"Mute microphone";}
+function toggleCallCamera(){const tracks=emCurrentCall?.media?.getVideoTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emCameraButton").textContent=tracks.some(t=>!t.enabled)?"Turn camera on":"Turn camera off";}
+async function startEquipLiveLocation(button,listingId,recipientId){
+  if(!db||!user){alert("Please sign in first.");return;}
+  if(!navigator.geolocation){alert("This browser does not support live location.");return;}
+  if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;await stopEquipLiveLocation();button.textContent="⌖ Share live location";return;}
+  if(!confirm("Share your live location with this buyer or seller? They will see updates until you stop sharing or the share expires."))return;
+  button.disabled=true;
+  try{
+    const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
+    const {data:share,error}=await db.from("location_shares").upsert({listing_id:listingId,owner_id:user.id,recipient_id:recipientId,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()},{onConflict:"listing_id,owner_id,recipient_id"}).select("id").single();
+    if(error)throw error;emLocationShareId=share.id;
+    emLocationWatch=navigator.geolocation.watchPosition(async p=>{if(!emLocationShareId)return;const {error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",emLocationShareId);if(updateError)console.warn("Location update failed",updateError.message);},e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+    button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
+  }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
+  finally{button.disabled=false;}
+}
+async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
+async function loadSharedEquipLocations(){
+  if(!db||!user)return;const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",user.id).gt("expires_at",new Date().toISOString()).limit(30);
+  if(error){console.warn("Shared locations unavailable:",error.message);return;}
+  (data||[]).forEach(loc=>{const section=[...document.querySelectorAll(".conversation")].find(x=>x.dataset.conversation===String(loc.listing_id)+"_"+String(loc.owner_id));if(!section)return;const status=section.querySelector(".location-status");if(status)status.innerHTML=`Live location received · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(loc.latitude+","+loc.longitude)}">View current location on map</a>`;});
+}
+function subscribeEquipCommunication(){
+  if(!db||!user||emCommChannel)return;
+  emCommChannel=db.channel("equip-communication-"+user.id)
+    .on("postgres_changes",{event:"*",schema:"public",table:"call_sessions",filter:"callee_id=eq."+user.id},()=>loadIncomingEquipCalls())
+    .on("postgres_changes",{event:"*",schema:"public",table:"location_shares",filter:"recipient_id=eq."+user.id},()=>loadSharedEquipLocations())
+    .subscribe();
+}
+/* ---------------- End communication upgrade ---------------- */
 
 async function loadAccountVerification(){
   const panel = document.getElementById("accountVerificationStatus");
@@ -3612,4 +3827,11 @@ init();
 
 
 </script>
+<div class="em-call-overlay" id="emCallOverlay" role="dialog" aria-modal="true" aria-label="EquipMarket call">
+  <div class="em-call-card">
+    <h3 id="emCallTitle">EquipMarket call</h3><p id="emCallStatus" class="muted">Connecting...</p>
+    <div class="em-call-videos"><video id="emLocalVideo" autoplay playsinline muted></video><video id="emRemoteVideo" autoplay playsinline></video></div>
+    <div class="em-call-actions"><button type="button" class="secondary" id="emMuteButton" onclick="toggleCallMute()">Mute microphone</button><button type="button" class="secondary" id="emCameraButton" onclick="toggleCallCamera()">Turn camera off</button><button type="button" onclick="endEquipCall()">End call</button></div>
+  </div>
+</div>
 </body></html>
