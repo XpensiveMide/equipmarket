@@ -2811,6 +2811,13 @@ document.getElementById("messageInbox")?.addEventListener("submit",async event=>
   const listingId=form.dataset.listingId;
   const recipientId=form.dataset.recipientId;
   const message=form.elements.reply.value.trim();
+  if(emRecorder&&emRecorder.state==="recording"&&emVoiceForm===form){
+    submit.disabled=true;submit.textContent="Sending...";
+    if(status)status.textContent="Stopping recording and sending your voice note...";
+    const recordButton=form.querySelector(".composer-mic-button");if(recordButton)recordButton.disabled=true;
+    emRecorder.stop();
+    return;
+  }
   if(!listingId||!recipientId||!message){
     if(status)status.textContent="Write a reply before sending.";
     return;
@@ -2885,7 +2892,7 @@ async function hydrateVoiceNotePlayers(){
 function formatEquipAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
 function toggleEquipVoicePlayer(button){const card=button.closest(".em-voice-card");const audio=card?.querySelector("audio");if(!audio)return;if(audio.paused){document.querySelectorAll("audio.em-voice-audio").forEach(other=>{if(other!==audio){other.pause();const b=other.closest(".em-voice-card")?.querySelector(".em-voice-play");if(b)b.textContent="▶";}});audio.play().then(()=>button.textContent="Ⅱ").catch(()=>alert("This voice note could not be played. Please try again."));}else{audio.pause();button.textContent="▶";}}
 function seekEquipVoicePlayer(input){const audio=input.closest(".em-voice-card")?.querySelector("audio");if(audio&&Number.isFinite(audio.duration))audio.currentTime=(Number(input.value)/100)*audio.duration;}
-let emVoiceVisualFrame=null,emVoiceTimer=null,emVoiceStartedAt=0,emVoiceAudioContext=null;
+let emVoiceVisualFrame=null,emVoiceTimer=null,emVoiceStartedAt=0,emVoiceAudioContext=null,emVoiceForm=null;
 function stopEquipRecordingVisual(button){
   if(emVoiceVisualFrame)cancelAnimationFrame(emVoiceVisualFrame);
   if(emVoiceTimer)clearInterval(emVoiceTimer);
@@ -2909,7 +2916,7 @@ function startEquipRecordingVisual(button,stream){
   panel.hidden=false;
   form.querySelector("textarea")?.setAttribute("hidden","");
   form.querySelector(".composer-attachments")?.setAttribute("hidden","");
-  const send=form.querySelector('.formrow button');if(send)send.hidden=true;
+  const send=form.querySelector('.formrow button');if(send){send.hidden=false;send.disabled=false;send.textContent='➤';send.setAttribute('aria-label','Send voice note');send.title='Stop and send voice note';}
   const bars=[...panel.querySelectorAll(".em-recording-wave i")];
   let analyser=null,source=null,data=null;
   try{
@@ -2939,7 +2946,7 @@ function startEquipRecordingVisual(button,stream){
   emVoiceStartedAt=Date.now();
   const updateTime=()=>{const seconds=Math.floor((Date.now()-emVoiceStartedAt)/1000);panel.querySelector(".em-recording-time").textContent=formatEquipAudioTime(seconds)};
   updateTime();emVoiceTimer=setInterval(updateTime,250);
-  button.classList.add("is-recording");button.textContent="■";button.setAttribute("aria-label","Stop recording");button.title="Stop recording";
+  emVoiceForm=form;button.classList.add("is-recording");button.textContent="■";button.setAttribute("aria-label","Stop recording");button.title="Stop recording";
 }
 async function recordEquipVoiceNote(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in to send a voice note.");return;}
@@ -2976,7 +2983,9 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
       }catch(err){alert("Could not send voice note: "+(err?.message||"Please try again."));}
       finally{
         emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;emRecorder=null;emVoiceChunks=[];
-        stopEquipRecordingVisual(button);button.disabled=false;
+        stopEquipRecordingVisual(button);button.disabled=false;emVoiceForm=null;
+        const form=button.closest(".conversation-reply-form");const send=form?.querySelector('button[type="submit"]');
+        if(send){send.disabled=false;send.textContent="➤";send.setAttribute("aria-label","Send message");send.title="Send message";}
       }
     };
     emRecorder.start();
