@@ -2086,7 +2086,7 @@ async function loadListings(){
   // filter syntax inside the .or() expression.
   let q=document.getElementById("q").value
     .replace(/[,%_()\\"]/g," ")
-    .replace(/\\s+/g," ")
+    .replace(/\s+/g," ")
     .trim();
 
   if(q){
