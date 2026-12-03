@@ -2911,7 +2911,7 @@ async function loadMessages(){
         <p class="muted reply-status" aria-live="polite"></p>
       </form>
       <div class="call-status" id="call-status-${safe(conversation.key)}" aria-live="polite">Calls and location sharing are private and require your permission.</div>
-      <div class="location-status" id="location-status-${safe(conversation.key)}" aria-live="polite"></div>
+      <div class="location-status" id="location-status-${safe(conversation.key)}" aria-live="polite"><span class="location-share-owner-status"></span><span class="location-share-recipient-status"></span></div>
     </section>
   `).join("");
   await loadIncomingEquipCalls();
@@ -3389,7 +3389,7 @@ async function startEquipLiveLocation(button,listingId,recipientId){
       const {error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
       if(updateError)console.warn("Location update failed",updateError.message);
     },e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
-    button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
+    button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-share-owner-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
   }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
   finally{button.disabled=false;}
 }
@@ -3403,6 +3403,7 @@ async function stopEquipLiveLocation(){
     const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
     if(error)console.warn("Could not stop location sharing:",error.message);
   }
+  document.querySelectorAll(".conversation .location-share-owner-status").forEach(status=>{status.textContent="";});
 }
 async function loadSharedEquipLocations(){
   if(!db||!user)return;
@@ -3411,12 +3412,12 @@ async function loadSharedEquipLocations(){
   const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",activeUserId).gt("expires_at",new Date().toISOString()).limit(30);
   if(user?.id!==activeUserId||loadGeneration!==emLocationLoadGeneration)return;
   if(error){console.warn("Shared locations unavailable:",error.message);return;}
-  document.querySelectorAll(".conversation .location-status").forEach(status=>{status.replaceChildren();});
+  document.querySelectorAll(".conversation .location-share-recipient-status").forEach(status=>{status.replaceChildren();});
   (data||[]).forEach(loc=>{
     if(user?.id!==activeUserId||loadGeneration!==emLocationLoadGeneration)return;
     const section=[...document.querySelectorAll(".conversation")].find(x=>x.dataset.conversation===String(loc.listing_id)+"_"+String(loc.owner_id));
     if(!section)return;
-    const status=section.querySelector(".location-status");
+    const status=section.querySelector(".location-share-recipient-status");
     if(!status)return;
     const link=document.createElement("a");
     link.target="_blank";link.rel="noopener";
