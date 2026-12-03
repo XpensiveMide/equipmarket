@@ -3174,11 +3174,12 @@ async function startEquipCall(listingId,recipientId,callType){
     if(user?.id!==callerId)throw new Error("Your account changed. Please start the call again.");
     const pc=new RTCPeerConnection(config);
     media.getTracks().forEach(t=>pc.addTrack(t,media));
-    emCurrentCall={pc,media,callId:null,role:"caller",userId:callerId,listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
+    const callState={pc,media,callId:null,role:"caller",userId:callerId,listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
+    emCurrentCall=callState;
     setupCallMedia(callType);
-    pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
-    pc.onicecandidate=e=>{if(!e.candidate||!emCurrentCall||emCurrentCall.userId!==callerId)return;const candidate=e.candidate.toJSON();if(emCurrentCall.callId)sendEquipSignal("ice",candidate).catch(console.error);else emCurrentCall.pendingIce.push(candidate)};
-    pc.onconnectionstatechange=()=>setCallStatus("Call status: "+pc.connectionState);
+    pc.ontrack=e=>{if(user?.id!==callerId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
+    pc.onicecandidate=e=>{if(!e.candidate||user?.id!==callerId||emCurrentCall!==callState)return;const candidate=e.candidate.toJSON();if(callState.callId)sendEquipSignal("ice",candidate).catch(console.error);else callState.pendingIce.push(candidate)};
+    pc.onconnectionstatechange=()=>{if(user?.id===callerId&&emCurrentCall===callState)setCallStatus("Call status: "+pc.connectionState)};
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     if(user?.id!==callerId)throw new Error("Your account changed. The call was stopped.");
     const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:callerId,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
@@ -3188,7 +3189,7 @@ async function startEquipCall(listingId,recipientId,callType){
     emCurrentCall.callId=row.id;
     await subscribeToEquipCall(row.id);
     if(user?.id!==callerId)throw new Error("Your account changed. The call was stopped.");
-    for(const candidate of emCurrentCall.pendingIce.splice(0))await sendEquipSignal("ice",candidate);
+    for(const candidate of callState.pendingIce.splice(0)){if(user?.id!==callerId||emCurrentCall!==callState)throw new Error("Your call session changed.");await sendEquipSignal("ice",candidate);}
     await syncEquipCallState(row.id);
     setCallStatus("Calling the other participant...");
   }catch(err){
@@ -3309,10 +3310,12 @@ async function answerEquipCall(callId){
     const config=await rtcConfig();
     if(user?.id!==calleeId)throw new Error("Your account changed. The call was stopped.");
     pc=new RTCPeerConnection(config);media.getTracks().forEach(t=>pc.addTrack(t,media));
-    emCurrentCall={pc,media,callId,role:"callee",userId:calleeId,listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
-    setupCallMedia(row.call_type);pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
-    pc.onicecandidate=e=>{if(e.candidate&&emCurrentCall?.userId===calleeId)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
-    pc.onconnectionstatechange=()=>setCallStatus("Call status: "+pc.connectionState);
+    const callState={pc,media,callId,role:"callee",userId:calleeId,listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
+    emCurrentCall=callState;
+    setupCallMedia(row.call_type);
+    pc.ontrack=e=>{if(user?.id!==calleeId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
+    pc.onicecandidate=e=>{if(e.candidate&&user?.id===calleeId&&emCurrentCall===callState)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
+    pc.onconnectionstatechange=()=>{if(user?.id===calleeId&&emCurrentCall===callState)setCallStatus("Call status: "+pc.connectionState)};
     await pc.setRemoteDescription(row.offer);
     if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
