@@ -3211,9 +3211,13 @@ function setupCallMedia(callType){
 }
 function setCallStatus(text){const e=document.getElementById("emCallStatus");if(e)e.textContent=text;}
 async function sendEquipSignal(type,payload){
-  if(!emCurrentCall?.callId||!emCurrentCall.userId||user?.id!==emCurrentCall.userId)return;
-  const {error}=await db.from("call_signals").insert({call_id:emCurrentCall.callId,sender_id:emCurrentCall.userId,signal_type:type,payload});
+  const callState=emCurrentCall;
+  const callId=callState?.callId;
+  const callUserId=callState?.userId;
+  if(!callId||!callUserId||user?.id!==callUserId||emCurrentCall!==callState)return;
+  const {error}=await db.from("call_signals").insert({call_id:callId,sender_id:callUserId,signal_type:type,payload});
   if(error)throw error;
+  if(user?.id!==callUserId||emCurrentCall!==callState)return;
 }
 async function subscribeToEquipCall(callId){
   const callState=emCurrentCall;
@@ -3252,7 +3256,7 @@ async function subscribeToEquipCall(callId){
         }
       }catch(e){console.warn("ICE candidate could not be applied",e);}
     }).subscribe();
-  if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId){
+  if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId){
     await db.removeChannel(channel);
     return;
   }
@@ -3397,7 +3401,19 @@ async function loadSharedEquipLocations(){
   const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",activeUserId).gt("expires_at",new Date().toISOString()).limit(30);
   if(user?.id!==activeUserId)return;
   if(error){console.warn("Shared locations unavailable:",error.message);return;}
-  (data||[]).forEach(loc=>{const section=[...document.querySelectorAll(".conversation")].find(x=>x.dataset.conversation===String(loc.listing_id)+"_"+String(loc.owner_id));if(!section)return;const status=section.querySelector(".location-status");if(status)status.innerHTML=`Live location received · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(loc.latitude+","+loc.longitude)}">View current location on map</a>`;});
+  document.querySelectorAll(".conversation .location-status").forEach(status=>{status.textContent="";});
+  (data||[]).forEach(loc=>{
+    if(user?.id!==activeUserId)return;
+    const section=[...document.querySelectorAll(".conversation")].find(x=>x.dataset.conversation===String(loc.listing_id)+"_"+String(loc.owner_id));
+    if(!section)return;
+    const status=section.querySelector(".location-status");
+    if(!status)return;
+    const link=document.createElement("a");
+    link.target="_blank";link.rel="noopener";
+    link.href="https://www.google.com/maps?q="+encodeURIComponent(loc.latitude+","+loc.longitude);
+    link.textContent="View current location on map";
+    status.append("Live location received · ",link);
+  });
 }
 function subscribeEquipCommunication(){
   if(!db||!user||emCommChannel)return;
