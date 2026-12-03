@@ -2985,7 +2985,10 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
         const {error:upErr}=await db.storage.from(EM_VOICE_BUCKET).upload(path,blob,{contentType,upsert:false});
         if(upErr)throw upErr;
         const {data:msg,error:msgErr}=await db.from("messages").insert({listing_id:listingId,sender_id:user.id,recipient_id:recipientId,message:"🎙 Voice note"}).select("id").single();
-        if(msgErr)throw msgErr;
+        if(msgErr){
+          await db.storage.from(EM_VOICE_BUCKET).remove([path]);
+          throw msgErr;
+        }
         const {error:attErr}=await db.from("message_attachments").insert({message_id:msg.id,listing_id:listingId,sender_id:user.id,recipient_id:recipientId,storage_path:path,mime_type:contentType,duration_seconds:duration});
         if(attErr){await db.storage.from(EM_VOICE_BUCKET).remove([path]);throw attErr;}
         await loadMessages();
