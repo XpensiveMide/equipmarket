@@ -1753,14 +1753,20 @@ async function saveBuyerVerificationStatus(applicationId) {
 async function openVerificationDocument(applicationId){
  const documentWindow=window.open("about:blank","_blank");
  if(!documentWindow){alert("Allow pop-ups for EquipMarket to view private verification documents.");return}
- if(!db||!user||!await checkAdminAccess()){
+ if(!db||!user){
+  documentWindow.close();alert("Authorized admin access is required.");return;
+ }
+ const adminId=user.id;
+ if(!await checkAdminAccess()||user?.id!==adminId){
   documentWindow.close();alert("Authorized admin access is required.");return;
  }
  const {data,error}=await db.from("seller_verifications").select("document_path").eq("id",applicationId).single();
+ if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
  if(error||!data?.document_path){
   documentWindow.close();alert("Could not find the submitted document.");return;
  }
  const {data:linkData,error:linkError}=await db.storage.from(VERIFICATION_BUCKET).createSignedUrl(data.document_path,300);
+ if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
  if(linkError||!linkData?.signedUrl){
   documentWindow.close();alert("Could not open document: "+(linkError?.message||"Signed link unavailable."));return;
  }
@@ -1774,7 +1780,13 @@ async function openBuyerVerificationDocument(applicationId) {
     return;
   }
 
-  if (!db || !user || !await checkAdminAccess()) {
+  if (!db || !user) {
+    documentWindow.close();
+    alert("Authorized admin access is required.");
+    return;
+  }
+  const adminId=user.id;
+  if(!await checkAdminAccess()||user?.id!==adminId){
     documentWindow.close();
     alert("Authorized admin access is required.");
     return;
@@ -1786,6 +1798,7 @@ async function openBuyerVerificationDocument(applicationId) {
     .eq("id", applicationId)
     .single();
 
+  if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
   if (error || !data?.document_path) {
     documentWindow.close();
     alert("Could not find the buyer's submitted document.");
@@ -1796,6 +1809,7 @@ async function openBuyerVerificationDocument(applicationId) {
     .from(BUYER_VERIFICATION_BUCKET)
     .createSignedUrl(data.document_path, 300);
 
+  if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
   if (linkError || !linkData?.signedUrl) {
     documentWindow.close();
     alert("Could not open document: " + (linkError?.message || "Signed link unavailable."));
