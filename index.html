@@ -1584,12 +1584,15 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
 async function loadAdminVerifications(){
  const box=document.getElementById("adminVerificationList");
  if(!box)return;
- if(!db||!user||!await checkAdminAccess()){box.textContent="Authorized admin access is required.";return}
+ if(!db||!user){box.textContent="Authorized admin access is required.";return}
+ const adminId=user.id;
+ if(!await checkAdminAccess()||user?.id!==adminId){box.textContent="Authorized admin access is required.";return}
  box.textContent="Loading seller applications...";
  const filter=document.getElementById("verificationStatusFilter")?.value||"pending";
  let query=db.from("seller_verifications").select("id,seller_id,business_name,seller_type,country,city,phone,website,document_path,document_name,status,admin_notes,created_at").order("created_at",{ascending:false}).limit(200);
  if(filter!=="all")query=query.eq("status",filter);
  const {data,error}=await query;
+ if(user?.id!==adminId||!isAdmin)return;
  if(error){box.textContent="Could not load seller applications: "+error.message;return}
  const rows=data||[];
  document.getElementById("adminVerificationCount").textContent=rows.length+" application(s)";
@@ -1605,7 +1608,12 @@ async function loadAdminBuyerVerifications() {
 
   if (!box) return;
 
-  if (!db || !user || !await checkAdminAccess()) {
+  if (!db || !user) {
+    box.textContent = "Authorized admin access is required.";
+    return;
+  }
+  const adminId=user.id;
+  if(!await checkAdminAccess()||user?.id!==adminId){
     box.textContent = "Authorized admin access is required.";
     return;
   }
@@ -1626,6 +1634,7 @@ async function loadAdminBuyerVerifications() {
   }
 
   const { data, error } = await query;
+  if(user?.id!==adminId||!isAdmin)return;
 
   if (error) {
     box.textContent = "Could not load buyer applications: " + error.message;
@@ -1687,7 +1696,12 @@ async function loadAdminBuyerVerifications() {
 }
 
 async function saveBuyerVerificationStatus(applicationId) {
-  if (!db || !user || !await checkAdminAccess()) {
+  if (!db || !user) {
+    alert("Authorized admin access is required.");
+    return;
+  }
+  const adminId=user.id;
+  if(!await checkAdminAccess()||user?.id!==adminId){
     alert("Authorized admin access is required.");
     return;
   }
@@ -1720,11 +1734,12 @@ async function saveBuyerVerificationStatus(applicationId) {
     .update({
       status: status,
       admin_notes: adminNotes,
-      reviewed_by: user.id,
+      reviewed_by: adminId,
       reviewed_at: new Date().toISOString()
     })
     .eq("id", applicationId);
 
+  if(user?.id!==adminId||!isAdmin)return;
   if (error) {
     alert("Could not save buyer review: " + error.message);
     return;
@@ -1732,7 +1747,7 @@ async function saveBuyerVerificationStatus(applicationId) {
 
   alert("Buyer verification review saved successfully.");
 
-  await loadAdminBuyerVerifications();
+  if(user?.id===adminId&&isAdmin)await loadAdminBuyerVerifications();
 }
 
 async function openVerificationDocument(applicationId){
@@ -1791,7 +1806,9 @@ async function openBuyerVerificationDocument(applicationId) {
 }
 
 async function saveVerificationStatus(applicationId){
- if(!db||!user||!await checkAdminAccess()){alert("Authorized admin access is required.");return}
+ if(!db||!user){alert("Authorized admin access is required.");return}
+ const adminId=user.id;
+ if(!await checkAdminAccess()||user?.id!==adminId){alert("Authorized admin access is required.");return}
  const status=document.getElementById("vstatus-"+applicationId);
  const notes=document.getElementById("vnote-"+applicationId);
  if(!status||!notes)return;
@@ -1813,6 +1830,7 @@ async function saveVerificationStatus(applicationId){
   .select("id,document_path")
   .eq("id",applicationId)
   .maybeSingle();
+ if(user?.id!==adminId||!isAdmin)return;
  if(lookupError||!application){
   alert("Could not confirm this application: "+(lookupError?.message||"Application not found."));return;
  }
@@ -1823,13 +1841,14 @@ async function saveVerificationStatus(applicationId){
  const {data:updated,error}=await db.from("seller_verifications").update({
   status:nextStatus,
   admin_notes:adminNotes||null,
-  reviewed_by:user.id,
+  reviewed_by:adminId,
   reviewed_at:new Date().toISOString()
  }).eq("id",applicationId).select("id").maybeSingle();
+ if(user?.id!==adminId||!isAdmin)return;
  if(error){alert("Could not save review: "+error.message);return}
  if(!updated){alert("No application was updated. Refresh the admin queue and try again.");return}
  alert("Seller verification review saved.");
- await loadAdminVerifications();
+ if(user?.id===adminId&&isAdmin)await loadAdminVerifications();
 }
 
 function openAuth(){
