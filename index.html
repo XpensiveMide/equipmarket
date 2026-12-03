@@ -3076,46 +3076,70 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     emRecorder.stop();
     return;
   }
+  const recordingUserId=user.id;
   try{
-    emRecordingStream=await navigator.mediaDevices.getUserMedia({audio:true});
-    emVoiceChunks=[];emRecorder=new MediaRecorder(emRecordingStream);
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(user?.id!==recordingUserId){stream.getTracks().forEach(t=>t.stop());throw new Error("Your account changed. Please start recording again.");}
+    emRecordingStream=stream;
+    emVoiceChunks=[];
+    emRecorder=new MediaRecorder(stream);
+    const recorder=emRecorder;
     const startedAt=Date.now();
-    startEquipRecordingVisual(button,emRecordingStream);
-    emRecorder.ondataavailable=e=>{if(e.data?.size)emVoiceChunks.push(e.data)};
-    emRecorder.onerror=e=>{console.error("Voice recording error",e);alert("Voice recording failed.")};
-    emRecorder.onstop=async()=>{
+    emVoiceForm=button.closest(".conversation-reply-form");
+    startEquipRecordingVisual(button,stream);
+    recorder.ondataavailable=e=>{if(e.data?.size)emVoiceChunks.push(e.data)};
+    recorder.onerror=e=>{console.error("Voice recording error",e);if(user?.id===recordingUserId)alert("Voice recording failed.");};
+    recorder.onstop=async()=>{
       button.disabled=true;stopEquipRecordingVisual(button);button.textContent="…";button.title="Uploading voice note";
+      let uploadedPath=null;
       try{
-        const blob=new Blob(emVoiceChunks,{type:emRecorder.mimeType||"audio/webm"});
+        if(user?.id!==recordingUserId)throw new Error("Your account changed. This voice note was not sent.");
+        const blob=new Blob(emVoiceChunks,{type:recorder.mimeType||"audio/webm"});
         const duration=Math.min(300,Math.round((Date.now()-startedAt)/1000));
         if(!blob.size)throw new Error("The recording is empty.");
         if(blob.size>12*1024*1024)throw new Error("Voice notes must be 12 MB or smaller.");
         const ext=(blob.type.includes("mp4")?"m4a":blob.type.includes("ogg")?"ogg":"webm");
         const contentType=(blob.type||"audio/webm").split(";")[0].trim();
-        const path=`${user.id}/${listingId}/${crypto.randomUUID()}.${ext}`;
-        const {error:upErr}=await db.storage.from(EM_VOICE_BUCKET).upload(path,blob,{contentType,upsert:false});
+        uploadedPath=`${recordingUserId}/${listingId}/${crypto.randomUUID()}.${ext}`;
+        const {error:upErr}=await db.storage.from(EM_VOICE_BUCKET).upload(uploadedPath,blob,{contentType,upsert:false});
         if(upErr)throw upErr;
-        const {data:msg,error:msgErr}=await db.from("messages").insert({listing_id:listingId,sender_id:user.id,recipient_id:recipientId,message:"🎙 Voice note"}).select("id").single();
-        if(msgErr){
-          await db.storage.from(EM_VOICE_BUCKET).remove([path]);
-          throw msgErr;
-        }
-        const {error:attErr}=await db.from("message_attachments").insert({message_id:msg.id,listing_id:listingId,sender_id:user.id,recipient_id:recipientId,storage_path:path,mime_type:contentType,duration_seconds:duration});
-        if(attErr){await db.storage.from(EM_VOICE_BUCKET).remove([path]);throw attErr;}
+        if(user?.id!==recordingUserId)throw new Error("Your account changed. The voice note was not sent.");
+        const {data:msg,error:msgErr}=await db.from("messages").insert({listing_id:listingId,sender_id:recordingUserId,recipient_id:recipientId,message:"🎙 Voice note"}).select("id").single();
+        if(msgErr)throw msgErr;
+        if(user?.id!==recordingUserId)throw new Error("Your account changed. Please refresh your messages.");
+        const {error:attErr}=await db.from("message_attachments").insert({message_id:msg.id,listing_id:listingId,sender_id:recordingUserId,recipient_id:recipientId,storage_path:uploadedPath,mime_type:contentType,duration_seconds:duration});
+        if(attErr)throw attErr;
+        if(user?.id!==recordingUserId)return;
         await loadMessages();
-      }catch(err){alert("Could not send voice note: "+(err?.message||"Please try again."));}
-      finally{
-        emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;emRecorder=null;emVoiceChunks=[];
-        stopEquipRecordingVisual(button);button.disabled=false;emVoiceForm=null;
-        const form=button.closest(".conversation-reply-form");const send=form?.querySelector('button[type="submit"]');
-        if(send){send.disabled=false;send.textContent="➤";send.setAttribute("aria-label","Send message");send.title="Send message";}
+      }catch(err){
+        if(uploadedPath&&user?.id===recordingUserId){
+          const {error:cleanupError}=await db.storage.from(EM_VOICE_BUCKET).remove([uploadedPath]);
+          if(cleanupError)console.warn("Unused voice-note upload could not be removed:",cleanupError.message);
+        }
+        if(user?.id===recordingUserId)alert("Could not send voice note: "+(err?.message||"Please try again."));
+      }finally{
+        stream.getTracks().forEach(t=>t.stop());
+        if(emRecordingStream===stream)emRecordingStream=null;
+        if(emRecorder===recorder)emRecorder=null;
+        emVoiceChunks=[];
+        if(emVoiceForm===button.closest(".conversation-reply-form"))emVoiceForm=null;
+        stopEquipRecordingVisual(button);
+        if(user?.id===recordingUserId){
+          button.disabled=false;
+          button.textContent="🎙";
+          button.title="Record voice note";
+          const form=button.closest(".conversation-reply-form");
+          const send=form?.querySelector('button[type="submit"]');
+          if(send){send.disabled=false;send.textContent="➤";send.setAttribute("aria-label","Send message");send.title="Send message";}
+        }
       }
     };
-    emRecorder.start();
+    recorder.start();
   }catch(err){
     stopEquipRecordingVisual(button);
-    emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;
-    alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));
+    emRecordingStream?.getTracks().forEach(t=>t.stop());
+    emRecordingStream=null;
+    if(user?.id===recordingUserId)alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));
   }
 }
 async function rtcConfig(){
