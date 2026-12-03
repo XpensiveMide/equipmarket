@@ -2750,6 +2750,7 @@ async function loadMessages(){
   const messageIds=data.map(m=>m.id);
   let attachmentsByMessage={};
   const {data:attachments, error:attachmentError}=await db.from("message_attachments").select("id,message_id,storage_path,mime_type,duration_seconds").in("message_id",messageIds);
+  if(user?.id!==activeUserId)return;
   if(attachmentError){console.warn("Voice-note attachments could not be loaded:",attachmentError.message);}
   else (attachments||[]).forEach(a=>{(attachmentsByMessage[a.message_id] ||= []).push(a)});
 
@@ -3113,7 +3114,9 @@ async function syncExistingEquipSignals(callId){
 }
 async function loadIncomingEquipCalls(){
   if(!db||!user)return;
-  const {data,error}=await db.from("call_sessions").select("id,listing_id,caller_id,call_type,created_at").eq("callee_id",user.id).eq("status","ringing").order("created_at",{ascending:false}).limit(5);
+  const activeUserId=user.id;
+  const {data,error}=await db.from("call_sessions").select("id,listing_id,caller_id,call_type,created_at").eq("callee_id",activeUserId).eq("status","ringing").order("created_at",{ascending:false}).limit(5);
+  if(user?.id!==activeUserId)return;
   if(error){console.warn("Incoming calls unavailable:",error.message);return;}
   const box=document.getElementById("messageInbox");if(!box)return;
   box.querySelectorAll(".incoming-call").forEach(x=>x.remove());
@@ -3156,7 +3159,10 @@ async function startEquipLiveLocation(button,listingId,recipientId){
 }
 async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
 async function loadSharedEquipLocations(){
-  if(!db||!user)return;const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",user.id).gt("expires_at",new Date().toISOString()).limit(30);
+  if(!db||!user)return;
+  const activeUserId=user.id;
+  const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",activeUserId).gt("expires_at",new Date().toISOString()).limit(30);
+  if(user?.id!==activeUserId)return;
   if(error){console.warn("Shared locations unavailable:",error.message);return;}
   (data||[]).forEach(loc=>{const section=[...document.querySelectorAll(".conversation")].find(x=>x.dataset.conversation===String(loc.listing_id)+"_"+String(loc.owner_id));if(!section)return;const status=section.querySelector(".location-status");if(status)status.innerHTML=`Live location received · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${encodeURIComponent(loc.latitude+","+loc.longitude)}">View current location on map</a>`;});
 }
@@ -3170,6 +3176,7 @@ function subscribeEquipCommunication(){
 /* ---------------- End communication upgrade ---------------- */
 
 async function loadAccountVerification(){
+  const activeUserId=user?.id||null;
   const panel = document.getElementById("accountVerificationStatus");
 
   if(!panel) return;
@@ -3184,8 +3191,9 @@ async function loadAccountVerification(){
   const {data,error} = await db
     .from("account_verifications")
     .select("verification_code,account_type,status,verified_at")
-    .eq("user_id",user.id);
+    .eq("user_id",activeUserId);
 
+  if(user?.id!==activeUserId)return;
   if(error){
     console.error("Verification loading error:",error.message);
     panel.textContent = "Unable to load verification status.";
