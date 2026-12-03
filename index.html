@@ -691,6 +691,7 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 @media(max-width:650px){header{position:relative;padding:13px 16px}.brand{font-size:23px}header nav{width:100%;justify-content:flex-start}header nav a{padding:8px 9px}.hero{padding:50px 20px;min-height:0}.hero h1{font-size:38px;letter-spacing:-1px}.hero p{font-size:14px}.search{flex-direction:column}.search button{width:100%;min-height:46px}.wrap{margin:30px auto;padding:0 15px}.categories,.grid{grid-template-columns:1fr}.cat{min-height:125px}.head h2{font-size:22px}.card .listing-main-photo{height:210px}.em-dashboard-sidebar{border-radius:12px}.em-dashboard-nav{scrollbar-width:thin}.em-dashboard-content .box{padding:17px}#publicVerification .box{padding:18px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
 
+.location-postal-row{display:flex;gap:8px;align-items:stretch;margin:6px 0 12px}.location-postal-row input{flex:1;min-width:0}.location-postal-row button{white-space:nowrap}@media(max-width:520px){.location-postal-row{flex-direction:column}.location-postal-row button{width:100%}}
 </style>
 </head>
 <body>
@@ -825,10 +826,15 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <option value="Manufacturer">Manufacturer</option>
 <option value="Supplier">Supplier</option>
 </select>
-<label>Country</label>
-<input id="profileCountry" placeholder="Country">
+<label>Business country</label>
+<select id="profileCountry" data-location-country><option value="">Loading countries…</option></select>
+<label>State / Province</label>
+<input id="profileState" list="profileStateOptions" placeholder="Choose or type a state / province">
+<datalist id="profileStateOptions"></datalist>
 <label>City</label>
-<input id="profileCity" placeholder="City">
+<input id="profileCity" list="profileCityOptions" placeholder="Choose or type a city">
+<datalist id="profileCityOptions"></datalist>
+
 <label>Phone</label>
 <input id="profilePhone" placeholder="Phone number">
 <label>Website</label>
@@ -858,8 +864,14 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <label>Category</label><select name="category"><option>Construction</option><option>Industrial</option><option>Agricultural</option></select>
 <label>Sale price (required only when offering for sale)</label><input name="price" type="number" min="0" step="0.01" placeholder="e.g. 25000">
 <label>Currency</label><select name="currency"><option>USD</option><option>NGN</option><option>GBP</option><option>EUR</option><option>CAD</option></select>
-<label>Country</label><input name="country" required placeholder="e.g. Nigeria">
-<label>City</label><input name="city" required placeholder="e.g. Akure">
+<label>Equipment country</label><select name="country" id="listingCountry" data-location-country required><option value="">Loading countries…</option></select>
+<label>State / Province</label><input name="state" id="listingState" list="listingStateOptions" placeholder="Choose or type a state / province">
+<datalist id="listingStateOptions"></datalist>
+<label>Equipment city</label><input name="city" id="listingCity" list="listingCityOptions" required placeholder="Choose or type a city">
+<datalist id="listingCityOptions"></datalist>
+<label>ZIP / Postal code (optional)</label>
+<div class="location-postal-row"><input name="postal_code" id="listingPostalCode" placeholder="Enter postal code (optional)"><button type="button" class="secondary" data-postal-lookup="listing">Find location</button></div>
+<label>Equipment address / yard (optional)</label><input name="location_address" id="listingAddress" maxlength="250" placeholder="Street, yard or equipment location">
 <label>Description</label>
 <textarea name="description" required placeholder="Condition, year, operating hours, specifications..."></textarea>
 
@@ -1981,7 +1993,7 @@ async function loadListings(){
   }
 
   let query=db.from("listings")
-  .select("id,title,category,price,currency,country,city,description,status,created_at,seller_id,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+  .select("id,title,category,price,currency,country,state,city,postal_code,description,status,created_at,seller_id,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("status","active")
     .order("created_at",{ascending:false})
     .limit(60);
@@ -2138,7 +2150,7 @@ function render(items){
         <div class="tag">${safe(x.category)}</div>
         ${verifiedSellerIds.has(x.seller_id)?'<span class="verified-badge">✓ Verified Seller</span>':''}
         <h3>${safe(x.title)}</h3>
-        <div class="muted">📍 ${safe([x.city,x.country].filter(Boolean).join(", "))}</div>
+        <div class="muted">📍 ${safe([x.city,x.state,x.country].filter(Boolean).join(", "))}</div>
 
         <div class="description-content compact-description">${formatDescription(x.description)}</div>
 
@@ -2187,7 +2199,7 @@ async function viewSellerProfile(sellerId){
   profileSection.scrollIntoView({behavior:"smooth"});
 
   const {data:profile,error:profileError}=await db.from("profiles")
-    .select("business_name,seller_type,country,city,website,bio")
+    .select("business_name,seller_type,country,state,city,website,bio")
     .eq("id",sellerId)
     .maybeSingle();
 
@@ -2197,7 +2209,7 @@ async function viewSellerProfile(sellerId){
   }
 
   const {data:listings,error:listingsError}=await db.from("listings")
-    .select("id,seller_id,title,category,price,currency,country,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+    .select("id,seller_id,title,category,price,currency,country,state,city,postal_code,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("seller_id",sellerId)
     .eq("status","active")
     .order("created_at",{ascending:false});
@@ -2229,7 +2241,7 @@ async function viewSellerProfile(sellerId){
   const activeListings=listings||[];
   const categories=[...new Set(activeListings.map(item=>item.category).filter(Boolean))];
   const websiteUrl=safeHttpUrl(profile.website);
-  const location=[profile.city,profile.country].filter(Boolean).join(", ")||"Location not provided";
+  const location=[profile.city,profile.state,profile.country].filter(Boolean).join(", ")||"Location not provided";
 
   const verifiedMarkup=isVerified
     ? `<span class="qm-verified">✓ EquipMarket Verified Seller</span>`
@@ -2292,7 +2304,7 @@ async function viewSellerProfile(sellerId){
         <div class="body">
           <div class="tag">${safe(x.category||"Equipment")}</div>
           <h4>${safe(x.title||"Equipment listing")}</h4>
-          <p class="qm-product-location">📍 ${safe([x.city,x.country].filter(Boolean).join(", ")||location)}</p>
+          <p class="qm-product-location">📍 ${safe([x.city,x.state,x.country].filter(Boolean).join(", ")||location)}</p>
           <div class="description-content compact-description">${formatDescription(x.description)}</div>
           <div class="qm-product-offers">${offerLabels}</div>
           ${saleAvailable?`<div class="qm-product-price">${safe(x.currency||"")} ${safe(x.price??"Contact seller")}</div>`:""}
@@ -2789,9 +2801,10 @@ async function loadAccountVerification(){
 
 async function loadSellerProfile(){
   if(!db||!user)return;
+  await locationReady;
 
   const {data,error}=await db.from("profiles")
-    .select("business_name,seller_type,country,city,phone,website,bio")
+    .select("business_name,seller_type,country,state,city,postal_code,location_address,phone,website,bio")
     .eq("id",user.id)
     .maybeSingle();
 
@@ -2804,8 +2817,7 @@ async function loadSellerProfile(){
 
   document.getElementById("profileBusinessName").value=data.business_name||"";
   document.getElementById("profileSellerType").value=data.seller_type||"Individual";
-  document.getElementById("profileCountry").value=data.country||"";
-  document.getElementById("profileCity").value=data.city||"";
+  await setLocationValues("profile",data);
   document.getElementById("profilePhone").value=data.phone||"";
   document.getElementById("profileWebsite").value=data.website||"";
   document.getElementById("profileBio").value=data.bio||"";
@@ -2824,6 +2836,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     business_name:document.getElementById("profileBusinessName").value.trim(),
     seller_type:document.getElementById("profileSellerType").value,
     country:document.getElementById("profileCountry").value.trim(),
+    state:document.getElementById("profileState").value.trim(),
     city:document.getElementById("profileCity").value.trim(),
     phone:document.getElementById("profilePhone").value.trim(),
     website:document.getElementById("profileWebsite").value.trim(),
@@ -2859,7 +2872,7 @@ async function loadMine(){
   }
 
   const {data,error}=await db.from("listings")
-    .select("id,title,status,price,currency,category,country,city,description,image_urls")
+    .select("id,title,status,price,currency,category,country,state,city,postal_code,location_address,description,image_urls")
     .eq("seller_id",user.id)
     .order("created_at",{ascending:false});
 
@@ -2877,6 +2890,114 @@ async function loadMine(){
 }
 
 
+
+// Global location selectors: countries + cascading state/city suggestions.
+const LOCATION_API = "https://countriesnow.space/api/v0.1/countries";
+const POSTAL_API = "https://api.zippopotam.us";
+const LOCATION_COUNTRY_DATA = [["Afghanistan","af"],["Albania","al"],["Algeria","dz"],["American Samoa","as"],["Andorra","ad"],["Angola","ao"],["Anguilla","ai"],["Antarctica","aq"],["Antigua and Barbuda","ag"],["Argentina","ar"],["Armenia","am"],["Aruba","aw"],["Australia","au"],["Austria","at"],["Azerbaijan","az"],["Bahamas","bs"],["Bahrain","bh"],["Bangladesh","bd"],["Barbados","bb"],["Belarus","by"],["Belgium","be"],["Belize","bz"],["Benin","bj"],["Bermuda","bm"],["Bhutan","bt"],["Bolivia, Plurinational State of","bo"],["Bonaire, Sint Eustatius and Saba","bq"],["Bosnia and Herzegovina","ba"],["Botswana","bw"],["Bouvet Island","bv"],["Brazil","br"],["British Indian Ocean Territory","io"],["Brunei Darussalam","bn"],["Bulgaria","bg"],["Burkina Faso","bf"],["Burundi","bi"],["Cabo Verde","cv"],["Cambodia","kh"],["Cameroon","cm"],["Canada","ca"],["Cayman Islands","ky"],["Central African Republic","cf"],["Chad","td"],["Chile","cl"],["China","cn"],["Christmas Island","cx"],["Cocos (Keeling) Islands","cc"],["Colombia","co"],["Comoros","km"],["Congo","cg"],["Congo, The Democratic Republic of the","cd"],["Cook Islands","ck"],["Costa Rica","cr"],["Croatia","hr"],["Cuba","cu"],["Curaçao","cw"],["Cyprus","cy"],["Czechia","cz"],["Côte d'Ivoire","ci"],["Denmark","dk"],["Djibouti","dj"],["Dominica","dm"],["Dominican Republic","do"],["Ecuador","ec"],["Egypt","eg"],["El Salvador","sv"],["Equatorial Guinea","gq"],["Eritrea","er"],["Estonia","ee"],["Eswatini","sz"],["Ethiopia","et"],["Falkland Islands (Malvinas)","fk"],["Faroe Islands","fo"],["Fiji","fj"],["Finland","fi"],["France","fr"],["French Guiana","gf"],["French Polynesia","pf"],["French Southern Territories","tf"],["Gabon","ga"],["Gambia","gm"],["Georgia","ge"],["Germany","de"],["Ghana","gh"],["Gibraltar","gi"],["Greece","gr"],["Greenland","gl"],["Grenada","gd"],["Guadeloupe","gp"],["Guam","gu"],["Guatemala","gt"],["Guernsey","gg"],["Guinea","gn"],["Guinea-Bissau","gw"],["Guyana","gy"],["Haiti","ht"],["Heard Island and McDonald Islands","hm"],["Holy See (Vatican City State)","va"],["Honduras","hn"],["Hong Kong","hk"],["Hungary","hu"],["Iceland","is"],["India","in"],["Indonesia","id"],["Iran, Islamic Republic of","ir"],["Iraq","iq"],["Ireland","ie"],["Isle of Man","im"],["Israel","il"],["Italy","it"],["Jamaica","jm"],["Japan","jp"],["Jersey","je"],["Jordan","jo"],["Kazakhstan","kz"],["Kenya","ke"],["Kiribati","ki"],["Korea, Democratic People's Republic of","kp"],["Korea, Republic of","kr"],["Kuwait","kw"],["Kyrgyzstan","kg"],["Lao People's Democratic Republic","la"],["Latvia","lv"],["Lebanon","lb"],["Lesotho","ls"],["Liberia","lr"],["Libya","ly"],["Liechtenstein","li"],["Lithuania","lt"],["Luxembourg","lu"],["Macao","mo"],["Madagascar","mg"],["Malawi","mw"],["Malaysia","my"],["Maldives","mv"],["Mali","ml"],["Malta","mt"],["Marshall Islands","mh"],["Martinique","mq"],["Mauritania","mr"],["Mauritius","mu"],["Mayotte","yt"],["Mexico","mx"],["Micronesia, Federated States of","fm"],["Moldova, Republic of","md"],["Monaco","mc"],["Mongolia","mn"],["Montenegro","me"],["Montserrat","ms"],["Morocco","ma"],["Mozambique","mz"],["Myanmar","mm"],["Namibia","na"],["Nauru","nr"],["Nepal","np"],["Netherlands","nl"],["New Caledonia","nc"],["New Zealand","nz"],["Nicaragua","ni"],["Niger","ne"],["Nigeria","ng"],["Niue","nu"],["Norfolk Island","nf"],["North Macedonia","mk"],["Northern Mariana Islands","mp"],["Norway","no"],["Oman","om"],["Pakistan","pk"],["Palau","pw"],["Palestine, State of","ps"],["Panama","pa"],["Papua New Guinea","pg"],["Paraguay","py"],["Peru","pe"],["Philippines","ph"],["Pitcairn","pn"],["Poland","pl"],["Portugal","pt"],["Puerto Rico","pr"],["Qatar","qa"],["Romania","ro"],["Russian Federation","ru"],["Rwanda","rw"],["Réunion","re"],["Saint Barthélemy","bl"],["Saint Helena, Ascension and Tristan da Cunha","sh"],["Saint Kitts and Nevis","kn"],["Saint Lucia","lc"],["Saint Martin (French part)","mf"],["Saint Pierre and Miquelon","pm"],["Saint Vincent and the Grenadines","vc"],["Samoa","ws"],["San Marino","sm"],["Sao Tome and Principe","st"],["Saudi Arabia","sa"],["Senegal","sn"],["Serbia","rs"],["Seychelles","sc"],["Sierra Leone","sl"],["Singapore","sg"],["Sint Maarten (Dutch part)","sx"],["Slovakia","sk"],["Slovenia","si"],["Solomon Islands","sb"],["Somalia","so"],["South Africa","za"],["South Georgia and the South Sandwich Islands","gs"],["South Sudan","ss"],["Spain","es"],["Sri Lanka","lk"],["Sudan","sd"],["Suriname","sr"],["Svalbard and Jan Mayen","sj"],["Sweden","se"],["Switzerland","ch"],["Syrian Arab Republic","sy"],["Taiwan, Province of China","tw"],["Tajikistan","tj"],["Tanzania, United Republic of","tz"],["Thailand","th"],["Timor-Leste","tl"],["Togo","tg"],["Tokelau","tk"],["Tonga","to"],["Trinidad and Tobago","tt"],["Tunisia","tn"],["Turkmenistan","tm"],["Turks and Caicos Islands","tc"],["Tuvalu","tv"],["Türkiye","tr"],["Uganda","ug"],["Ukraine","ua"],["United Arab Emirates","ae"],["United Kingdom","gb"],["United States","us"],["United States Minor Outlying Islands","um"],["Uruguay","uy"],["Uzbekistan","uz"],["Vanuatu","vu"],["Venezuela, Bolivarian Republic of","ve"],["Viet Nam","vn"],["Virgin Islands, British","vg"],["Virgin Islands, U.S.","vi"],["Wallis and Futuna","wf"],["Western Sahara","eh"],["Yemen","ye"],["Zambia","zm"],["Zimbabwe","zw"],["Åland Islands","ax"]];
+let locationCountries = LOCATION_COUNTRY_DATA.map(([name,code])=>({name,code}));
+let locationIsoMap = Object.fromEntries(locationCountries.map(c=>[c.name.toLowerCase(),c.code]));
+const locationStateCache = new Map();
+const locationCityCache = new Map();
+const locationReady = Promise.resolve().then(() => {
+  document.querySelectorAll("[data-location-country]").forEach(select => {
+    const current = select.value;
+    select.innerHTML = '<option value="">Select a country</option>' +
+      locationCountries.map(c => `<option value="${escapeLocationAttr(c.name)}">${escapeLocationHtml(c.name)}</option>`).join("");
+    if (current) select.value = current;
+  });
+});
+function escapeLocationHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function escapeLocationAttr(value){return escapeLocationHtml(value);}
+function fillDatalist(id, values){
+  const list=document.getElementById(id); if(!list)return;
+  const unique=[...new Set((values||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  list.innerHTML=unique.map(v=>`<option value="${escapeLocationHtml(v)}"></option>`).join("");
+}
+async function loadLocationStates(prefix, country, selectedState=""){
+  const stateInput=document.getElementById(prefix+"State");
+  const cityInput=document.getElementById(prefix+"City");
+  if(!stateInput||!cityInput)return;
+  fillDatalist(prefix+"StateOptions",[]); fillDatalist(prefix+"CityOptions",[]);
+  cityInput.value="";
+  if(!country)return;
+  try{
+    let states=locationStateCache.get(country);
+    if(!states){
+      const response=await fetch(`${LOCATION_API}/states`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({country})});
+      if(!response.ok)throw new Error("State lookup failed");
+      const json=await response.json();
+      states=(json.data?.states||[]).map(x=>typeof x==="string"?x:x.name).filter(Boolean);
+      locationStateCache.set(country,states);
+    }
+    fillDatalist(prefix+"StateOptions",states);
+  }catch(err){console.warn("Could not load states for",country,err);}
+  if(selectedState){stateInput.value=selectedState; await loadLocationCities(prefix,country,selectedState);}
+}
+async function loadLocationCities(prefix,country,state){
+  const cityInput=document.getElementById(prefix+"City"); if(!cityInput)return;
+  fillDatalist(prefix+"CityOptions",[]);
+  if(!country||!state)return;
+  const key=country.toLowerCase()+"|"+state.toLowerCase();
+  try{
+    let cities=locationCityCache.get(key);
+    if(!cities){
+      const response=await fetch(`${LOCATION_API}/state/cities`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({country,state})});
+      if(!response.ok)throw new Error("City lookup failed");
+      const json=await response.json(); cities=Array.isArray(json.data)?json.data:[];
+      locationCityCache.set(key,cities);
+    }
+    fillDatalist(prefix+"CityOptions",cities);
+  }catch(err){console.warn("Could not load cities for",country,state,err);}
+}
+function setupLocationPrefix(prefix){
+  const country=document.getElementById(prefix+"Country");
+  const state=document.getElementById(prefix+"State");
+  const city=document.getElementById(prefix+"City");
+  if(!country||!state||!city)return;
+  country.addEventListener("change",()=>{state.value="";city.value="";loadLocationStates(prefix,country.value);});
+  state.addEventListener("change",()=>{city.value="";loadLocationCities(prefix,country.value,state.value.trim());});
+  document.querySelector(`[data-postal-lookup="${prefix}"]`)?.addEventListener("click",()=>lookupPostalLocation(prefix));
+}
+async function setLocationValues(prefix, values={}){
+  await locationReady;
+  const country=document.getElementById(prefix+"Country");
+  const state=document.getElementById(prefix+"State");
+  const city=document.getElementById(prefix+"City");
+  if(country)country.value=values.country||"";
+  if(country&&values.country)await loadLocationStates(prefix,values.country,values.state||"");
+  if(state)state.value=values.state||"";
+  if(city)city.value=values.city||"";
+  const postal=document.getElementById(prefix+"PostalCode"); if(postal)postal.value=values.postal_code||"";
+  const address=document.getElementById(prefix+"Address"); if(address)address.value=values.location_address||"";
+}
+async function lookupPostalLocation(prefix){
+  await locationReady;
+  const country=document.getElementById(prefix+"Country");
+  const postal=document.getElementById(prefix+"PostalCode");
+  const state=document.getElementById(prefix+"State");
+  const city=document.getElementById(prefix+"City");
+  const code=postal?.value.trim();
+  if(!country?.value||!code){alert("Select a country and enter a postal code first. The postal code is optional.");return;}
+  const iso=locationIsoMap[country.value.toLowerCase()];
+  if(!iso){alert("Automatic postal lookup is not available for this country. You can still choose or type the location manually.");return;}
+  const button=document.querySelector(`[data-postal-lookup="${prefix}"]`);
+  if(button){button.disabled=true;button.textContent="Searching…";}
+  try{
+    const response=await fetch(`${POSTAL_API}/${encodeURIComponent(iso)}/${encodeURIComponent(code)}`);
+    if(!response.ok)throw new Error("Postal code not found or not supported");
+    const data=await response.json();
+    const place=data.places?.[0];
+    if(!place)throw new Error("No matching place was returned");
+    await loadLocationStates(prefix,country.value,place.state||"");
+    if(state)state.value=place.state||"";
+    if(city)city.value=place["place name"]||"";
+    alert("Location found. Please check the country, state and city before saving.");
+  }catch(err){alert("We could not find that postal code. You can still select or type your location manually. "+err.message);}
+  finally{if(button){button.disabled=false;button.textContent="Find location";}}
+}
+setupLocationPrefix("listing");
+setupLocationPrefix("profile");
 
 let editingListingId = null;
 let editingListingImageUrls = [];
@@ -2995,7 +3116,10 @@ const listingData = {
   price: salePrice,
   currency: f.currency,
   country: f.country,
+  state: f.state || null,
   city: f.city,
+  postal_code: f.postal_code || null,
+  location_address: f.location_address || null,
   description: f.description,
 
   available_for_sale: offerType === "sale" || offerType === "both",
@@ -3057,7 +3181,7 @@ async function editListing(id) {
   }
 
   const { data, error } = await db.from("listings")
-    .select("id,title,category,price,currency,country,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+    .select("id,title,category,price,currency,country,state,city,postal_code,location_address,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("id", id)
     .eq("seller_id", user.id)
     .single();
@@ -3084,8 +3208,7 @@ async function editListing(id) {
   form.elements.namedItem("category").value = data.category || "Construction";
   form.elements.namedItem("price").value = data.price ?? "";
   form.elements.namedItem("currency").value = data.currency || "USD";
-  form.elements.namedItem("country").value = data.country || "";
-  form.elements.namedItem("city").value = data.city || "";
+  await setLocationValues("listing",data);
   form.elements.namedItem("description").value = data.description || "";
 
   form.elements.namedItem("offer_type").value =
