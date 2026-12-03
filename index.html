@@ -1561,23 +1561,31 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
       });
 
     if (insertError) throw insertError;
+    if (user?.id !== applicantId) return;
 
-    if (user?.id === applicantId) msg.textContent = "Your buyer verification application was submitted successfully.";
+    msg.textContent = "Your buyer verification application was submitted successfully.";
     e.target.reset();
 
-    if (user?.id === applicantId && typeof loadBuyerVerification === "function") {
+    if (typeof loadBuyerVerification === "function") {
       await loadBuyerVerification();
     }
 
   } catch (err) {
-    if (uploadedPath) {
-      await db.storage.from(BUYER_VERIFICATION_BUCKET).remove([uploadedPath]);
+    if (uploadedPath && user?.id === applicantId) {
+      const {error: cleanupError} = await db.storage.from(BUYER_VERIFICATION_BUCKET).remove([uploadedPath]);
+      if (cleanupError) console.warn("Could not clean up an unused buyer verification upload:", cleanupError.message);
     }
 
-    if (user?.id === applicantId) msg.textContent = "Could not submit application: " + (err.message || "Please try again.");
+    if (user?.id === applicantId) {
+      if (err?.code === "23505" && String(err?.message || "").includes("buyer_verification_one_active_application_per_user_idx")) {
+        msg.textContent = "You already have a pending or approved buyer verification application.";
+      } else {
+        msg.textContent = "Could not submit application: " + (err.message || "Please try again.");
+      }
+    }
 
   } finally {
-    submit.disabled = false;
+    if (user?.id === applicantId) submit.disabled = false;
   }
 });
 
