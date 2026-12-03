@@ -2080,7 +2080,9 @@ async function checkAdminAccess(){
  isAdmin=!!data;updateNav();return isAdmin;
 }
 
+let listingLoadGeneration=0;
 async function loadListings(){
+  const requestGeneration=++listingLoadGeneration;
   if(!db){
     let q=(document.getElementById("q").value||"").toLowerCase();
     render(demo.filter(x=>
@@ -2110,10 +2112,12 @@ async function loadListings(){
   }
 
   let {data,error}=await query;
+  if(requestGeneration!==listingLoadGeneration)return;
 
   const {data:verifiedRows,error:verifiedError}=await db
     .from("verified_sellers")
     .select("seller_id");
+  if(requestGeneration!==listingLoadGeneration)return;
 
   verifiedSellerIds=verifiedError
     ? new Set()
