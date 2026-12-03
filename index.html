@@ -3344,66 +3344,83 @@ async function loadSellerProfile(){
   if(user?.id!==activeUserId)return;
 
   const {data,error}=await db.from("profiles")
-    .select("business_name,seller_type,country,state,city,postal_code,location_address,phone,website,bio")
+    .select("business_name,seller_type,country,state,city,website,bio")
     .eq("id",activeUserId)
     .maybeSingle();
 
   if(user?.id!==activeUserId)return;
   if(error){
     console.error("Profile loading error:",error.message);
+    document.getElementById("profileStatus").textContent="Could not load your public profile: "+error.message;
     return;
   }
-
   if(!data)return;
 
-  document.getElementById("profileBusinessName").value=data.business_name||"";
-  document.getElementById("profileSellerType").value=data.seller_type||"Individual";
-  await setLocationValues("profile",data);
+  const {data:privateData,error:privateError}=await db.from("seller_profile_private")
+    .select("phone,postal_code,location_address")
+    .eq("user_id",activeUserId)
+    .maybeSingle();
   if(user?.id!==activeUserId)return;
-  document.getElementById("profilePhone").value=data.phone||"";
-  document.getElementById("profileWebsite").value=data.website||"";
-  document.getElementById("profileBio").value=data.bio||"";
+  if(privateError)console.warn("Private profile details could not be loaded:",privateError.message);
+
+  const profileData={...data,...(privateData||{})};
+  document.getElementById("profileBusinessName").value=profileData.business_name||"";
+  document.getElementById("profileSellerType").value=profileData.seller_type||"Individual";
+  await setLocationValues("profile",profileData);
+  if(user?.id!==activeUserId)return;
+  document.getElementById("profilePhone").value=profileData.phone||"";
+  document.getElementById("profileWebsite").value=profileData.website||"";
+  document.getElementById("profileBio").value=profileData.bio||"";
 }
 
 document.getElementById("sellerProfileForm").addEventListener("submit",async e=>{
-
   e.preventDefault();
-
   if(!db||!user){
     alert("Please sign in first.");
     return;
   }
 
+  const activeUserId=user.id;
   const profile={
     business_name:document.getElementById("profileBusinessName").value.trim(),
     seller_type:document.getElementById("profileSellerType").value,
     country:document.getElementById("profileCountry").value.trim(),
     state:getLocationStateValue("profile"),
     city:document.getElementById("profileCity").value.trim(),
-    phone:document.getElementById("profilePhone").value.trim(),
     website:document.getElementById("profileWebsite").value.trim(),
     bio:document.getElementById("profileBio").value.trim()
+  };
+  const privateProfile={
+    user_id:activeUserId,
+    phone:document.getElementById("profilePhone").value.trim(),
+    postal_code:document.getElementById("profilePostalCode")?.value.trim()||"",
+    location_address:document.getElementById("profileAddress")?.value.trim()||"",
+    updated_at:new Date().toISOString()
   };
 
   const status=document.getElementById("profileStatus");
   status.textContent="Saving profile...";
+  try{
+    const {data:updatedProfile,error}=await db.from("profiles")
+      .update(profile)
+      .eq("id",activeUserId)
+      .select("id")
+      .maybeSingle();
+    if(user?.id!==activeUserId)return;
+    if(error)throw error;
+    if(!updatedProfile){
+      status.textContent="Your profile record was not found. Please sign out and sign in again, then try once more.";
+      return;
+    }
 
-  const {data:updatedProfile,error}=await db.from("profiles")
-    .update(profile)
-    .eq("id",user.id)
-    .select("id")
-    .maybeSingle();
-
-  if(error){
-    status.textContent="Could not save: "+error.message;
-    return;
+    const {error:privateError}=await db.from("seller_profile_private")
+      .upsert(privateProfile,{onConflict:"user_id"});
+    if(user?.id!==activeUserId)return;
+    if(privateError)throw privateError;
+    status.textContent="Your seller profile and private contact details have been saved successfully.";
+  }catch(error){
+    if(user?.id===activeUserId)status.textContent="Could not save your complete profile: "+(error?.message||"Please try again.");
   }
-  if(!updatedProfile){
-    status.textContent="Your profile record was not found. Please sign out and sign in again, then try once more.";
-    return;
-  }
-
-  status.textContent="Your public seller profile has been saved successfully!";
 });
 
 async function loadMine(){
