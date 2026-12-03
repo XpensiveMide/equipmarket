@@ -2991,6 +2991,7 @@ const EM_RTC_CONFIG={iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stu
 // credentials in the Supabase Edge Function / secret store if server-side signaling is added.
 const EM_TURN_SERVERS=[];
 let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null,emLocationOwnerId=null;
+let emLocationLoadGeneration=0;
 let emVoiceChunks=[];
 function getVoiceNoteUrl(path){
   if(!db||!path)return "";
@@ -3406,12 +3407,13 @@ async function stopEquipLiveLocation(){
 async function loadSharedEquipLocations(){
   if(!db||!user)return;
   const activeUserId=user.id;
+  const loadGeneration=++emLocationLoadGeneration;
   const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",activeUserId).gt("expires_at",new Date().toISOString()).limit(30);
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==emLocationLoadGeneration)return;
   if(error){console.warn("Shared locations unavailable:",error.message);return;}
-  document.querySelectorAll(".conversation .location-status").forEach(status=>{status.textContent="";});
+  document.querySelectorAll(".conversation .location-status").forEach(status=>{status.replaceChildren();});
   (data||[]).forEach(loc=>{
-    if(user?.id!==activeUserId)return;
+    if(user?.id!==activeUserId||loadGeneration!==emLocationLoadGeneration)return;
     const section=[...document.querySelectorAll(".conversation")].find(x=>x.dataset.conversation===String(loc.listing_id)+"_"+String(loc.owner_id));
     if(!section)return;
     const status=section.querySelector(".location-status");
