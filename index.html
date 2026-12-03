@@ -707,6 +707,39 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .em-call-actions{display:flex;gap:8px;flex-wrap:wrap}.em-call-actions button{flex:1}
 @media(max-width:560px){.em-call-videos{grid-template-columns:1fr}.em-call-videos video{max-height:220px}}
 
+
+/* WhatsApp-inspired EquipMarket conversation interface */
+#messageInbox{display:grid;grid-template-columns:1fr;gap:18px}
+.conversation{border:1px solid #ded6c7;border-radius:18px;background:#fff;margin:12px 0;overflow:hidden;box-shadow:0 12px 32px rgba(24,25,27,.07)}
+.conversation-head{padding:16px 18px;background:linear-gradient(115deg,#17191b,#2b2c2b);color:#f5ead5;border-bottom:1px solid rgba(199,168,108,.3);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.conversation-head b{font-size:15px;letter-spacing:.01em}.conversation-head small{color:#c8c0b1;font-size:12px}
+.conversation-messages{padding:18px 15px;background-color:#f4f0e8;background-image:radial-gradient(rgba(165,143,105,.11) .7px,transparent .7px);background-size:14px 14px;display:flex;flex-direction:column;gap:10px;min-height:110px}
+.message-line{padding:0;border:0;display:flex;flex-direction:column;align-items:flex-start;max-width:88%;}
+.message-line.mine{align-self:flex-end;align-items:flex-end}
+.message-meta{font-size:10px;color:#77736b;display:flex;gap:7px;align-items:center;margin:0 8px 4px}
+.message-bubble{padding:10px 12px;border-radius:13px 13px 13px 4px;background:#fff;color:#292a2b;box-shadow:0 1px 2px rgba(0,0,0,.08);min-width:110px;max-width:100%;overflow-wrap:anywhere}
+.message-line.mine .message-bubble{background:#e9d9b8;border-radius:13px 13px 4px 13px}
+.message-bubble p{margin:0;line-height:1.45;font-size:14px;white-space:pre-wrap}
+.message-time{font-size:10px;color:#77736b;text-align:right;margin-top:5px}
+.em-voice-card{display:flex;align-items:center;gap:10px;min-width:min(265px,66vw)}
+.em-voice-play{width:38px;height:38px;flex:0 0 38px;border-radius:50%;padding:0!important;background:#b99a62!important;color:#fff!important;display:grid;place-items:center;font-size:15px}
+.em-voice-track{flex:1;min-width:0}.em-voice-wave{height:30px;display:flex;align-items:center;gap:2px;overflow:hidden}
+.em-voice-wave span{display:block;flex:1;min-width:2px;border-radius:4px;background:#a88b57;height:var(--h)}
+.message-line.mine .em-voice-wave span{background:#82683d}
+.em-voice-progress{width:100%;height:4px;accent-color:#9b7b46;margin:5px 0 0;padding:0;border:0}
+.em-voice-duration{display:flex;justify-content:space-between;font-size:10px;color:#706b61;margin-top:3px}
+.em-voice-audio{display:none!important}
+.conversation-reply-form{padding:13px!important;background:#fff;border-top:1px solid #eee8dd;display:grid;grid-template-columns:1fr auto;gap:9px;align-items:end}
+.conversation-reply-form label{grid-column:1/-1;margin:0 0 -3px;font-size:10px;color:#8b7958}
+.conversation-reply-form textarea{grid-column:1;min-height:48px;max-height:130px;resize:vertical;border-radius:22px;background:#faf9f6;border:1px solid #e2d9c8;padding:13px 16px;font-size:14px}
+.conversation-reply-form .formrow{grid-column:2;align-self:end}.conversation-reply-form .formrow button{height:46px;border-radius:24px;padding:0 18px;background:#b99a62;color:#171717;white-space:nowrap}
+.conversation-reply-form .reply-status{grid-column:1/-1;margin:0}
+.communication-tools{display:flex;gap:8px;flex-wrap:wrap;padding:11px 13px;background:#fbfaf7;border-top:1px solid #eee8dd}
+.communication-tools button{font-size:12px;padding:9px 12px;border-radius:22px;background:#fff;color:#3b362d;border:1px solid #ded4c1;display:inline-flex;align-items:center;gap:6px}
+.communication-tools button:hover{background:#f2eadb;border-color:#c5a975}
+.call-status,.location-status{font-size:11px;color:#827b70;padding:4px 14px 8px;background:#fbfaf7}
+@media(max-width:520px){.message-line{max-width:94%}.conversation-messages{padding:14px 10px}.em-voice-card{min-width:min(235px,65vw)}.conversation-reply-form{grid-template-columns:1fr auto;gap:7px}.conversation-reply-form .formrow button{padding:0 13px;font-size:12px}.communication-tools{gap:6px}.communication-tools button{font-size:11px;padding:8px 10px}}
+
 </style>
 </head>
 <body>
@@ -844,8 +877,8 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <label>Business country</label>
 <select id="profileCountry" data-location-country><option value="">Loading countries…</option></select>
 <label>State / Province</label>
-<input id="profileState" list="profileStateOptions" placeholder="Choose or type a state / province">
-<datalist id="profileStateOptions"></datalist>
+<select id="profileState"><option value="">Select a state / province</option></select>
+<input id="profileStateOther" placeholder="Enter state / province" style="display:none;margin-top:8px">
 <label>City</label>
 <input id="profileCity" list="profileCityOptions" placeholder="Choose or type a city">
 <datalist id="profileCityOptions"></datalist>
@@ -880,8 +913,8 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <label>Sale price (required only when offering for sale)</label><input name="price" type="number" min="0" step="0.01" placeholder="e.g. 25000">
 <label>Currency</label><select name="currency"><option>USD</option><option>NGN</option><option>GBP</option><option>EUR</option><option>CAD</option></select>
 <label>Equipment country</label><select name="country" id="listingCountry" data-location-country required><option value="">Loading countries…</option></select>
-<label>State / Province</label><input name="state" id="listingState" list="listingStateOptions" placeholder="Choose or type a state / province">
-<datalist id="listingStateOptions"></datalist>
+<label>State / Province</label><select name="state" id="listingState"><option value="">Select a state / province</option></select>
+<input id="listingStateOther" placeholder="Enter state / province" style="display:none;margin-top:8px">
 <label>Equipment city</label><input name="city" id="listingCity" list="listingCityOptions" required placeholder="Choose or type a city">
 <datalist id="listingCityOptions"></datalist>
 <label>ZIP / Postal code (optional)</label>
@@ -2676,29 +2709,40 @@ async function loadMessages(){
         <small>${conversation.messages.length} message(s)</small>
       </div>
       <div class="conversation-messages">
-        ${conversation.messages.slice().reverse().map(m=>`
-          <div class="message-line">
-            <div class="message-meta">
-              <b>${m.sender_id===activeUserId?"You":"Other participant"}</b>
-              <span>${safe(m.created_at?new Date(m.created_at).toLocaleString():"Date unavailable")}</span>
+        ${conversation.messages.slice().reverse().map(m=>{
+          const mine=m.sender_id===activeUserId;
+          const voiceAttachments=attachmentsByMessage[m.id]||[];
+          const stamp=m.created_at?new Date(m.created_at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"";
+          return `
+          <div class="message-line ${mine?"mine":"theirs"}">
+            <div class="message-meta"><b>${mine?"You":""}</b></div>
+            <div class="message-bubble">
+              ${voiceAttachments.length?voiceAttachments.map(a=>`<div class="em-voice-card">
+                <button type="button" class="em-voice-play" aria-label="Play voice note" onclick="toggleEquipVoicePlayer(this)">▶</button>
+                <div class="em-voice-track">
+                  <div class="em-voice-wave" aria-hidden="true">${[8,14,21,12,25,17,10,22,15,26,12,19,8,23,16,11,24,14,20,9,17,25,12,19,8,15,22,13].map(h=>`<span style="--h:${h}px"></span>`).join("")}</div>
+                  <input class="em-voice-progress" type="range" min="0" max="100" value="0" aria-label="Voice note progress" oninput="seekEquipVoicePlayer(this)">
+                  <div class="em-voice-duration"><span class="em-voice-current">0:00</span><span class="em-voice-total">${Math.max(1,Math.round(Number(a.duration_seconds)||0))} sec</span></div>
+                </div>
+                <audio class="em-voice-audio" preload="none" data-storage-path="${safe(a.storage_path)}"></audio>
+              </div>`).join(""):`<p>${safe(m.message)}</p>`}
+              <div class="message-time">${safe(stamp)}</div>
             </div>
-            <p>${safe(m.message)}</p>
-            ${(attachmentsByMessage[m.id]||[]).map(a=>`<div class="voice-note-label">Voice note · ${Math.max(1,Math.round(Number(a.duration_seconds)||0))} sec</div><audio class="voice-note-player" controls preload="none" data-storage-path="${safe(a.storage_path)}"></audio>`).join("")}
-          </div>
-        `).join("")}
+          </div>`;
+        }).join("")}
       </div>
-      <form class="conversation-reply-form" data-listing-id="${safe(conversation.listingId)}" data-recipient-id="${safe(conversation.otherId)}" style="padding:0 15px 15px">
-        <label>Reply</label>
-        <textarea name="reply" required maxlength="3000" placeholder="Write your reply to this buyer or seller..."></textarea>
-        <div class="formrow"><button type="submit">Send reply</button></div>
-        <p class="muted reply-status" aria-live="polite"></p>
-      </form>
       <div class="communication-tools">
         <button type="button" class="secondary" onclick="recordEquipVoiceNote(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">🎙 Voice note</button>
         <button type="button" class="secondary" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','audio')">☎ Voice call</button>
         <button type="button" class="secondary" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','video')">▣ Video call</button>
         <button type="button" class="secondary" onclick="startEquipLiveLocation(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">⌖ Share live location</button>
       </div>
+      <form class="conversation-reply-form" data-listing-id="${safe(conversation.listingId)}" data-recipient-id="${safe(conversation.otherId)}">
+        <label>Message</label>
+        <textarea name="reply" required maxlength="3000" placeholder="Type a message..."></textarea>
+        <div class="formrow"><button type="submit" aria-label="Send message">➤ Send</button></div>
+        <p class="muted reply-status" aria-live="polite"></p>
+      </form>
       <div class="call-status" id="call-status-${safe(conversation.key)}" aria-live="polite">Calls and location sharing are private and require your permission.</div>
       <div class="location-status" id="location-status-${safe(conversation.key)}" aria-live="polite"></div>
     </section>
@@ -2783,11 +2827,20 @@ function getVoiceNoteUrl(path){
 }
 async function hydrateVoiceNotePlayers(){
   if(!db||!user)return;
-  document.querySelectorAll("audio.voice-note-player[data-storage-path]").forEach(async player=>{
+  document.querySelectorAll("audio.em-voice-audio[data-storage-path]").forEach(async player=>{
     const {data,error}=await db.storage.from(EM_VOICE_BUCKET).createSignedUrl(player.dataset.storagePath,300);
-    if(!error&&data?.signedUrl)player.src=data.signedUrl;
+    if(!error&&data?.signedUrl){
+      player.src=data.signedUrl;
+      const card=player.closest(".em-voice-card");
+      player.addEventListener("loadedmetadata",()=>{const total=card?.querySelector(".em-voice-total");if(total&&Number.isFinite(player.duration))total.textContent=formatEquipAudioTime(player.duration);});
+      player.addEventListener("timeupdate",()=>{if(!card)return;const progress=card.querySelector(".em-voice-progress");const current=card.querySelector(".em-voice-current");if(progress)progress.value=player.duration?player.currentTime/player.duration*100:0;if(current)current.textContent=formatEquipAudioTime(player.currentTime);});
+      player.addEventListener("ended",()=>{const play=card?.querySelector(".em-voice-play");if(play)play.textContent="▶";if(card?.querySelector(".em-voice-progress"))card.querySelector(".em-voice-progress").value=0;});
+    }
   });
 }
+function formatEquipAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
+function toggleEquipVoicePlayer(button){const card=button.closest(".em-voice-card");const audio=card?.querySelector("audio");if(!audio)return;if(audio.paused){document.querySelectorAll("audio.em-voice-audio").forEach(other=>{if(other!==audio){other.pause();const b=other.closest(".em-voice-card")?.querySelector(".em-voice-play");if(b)b.textContent="▶";}});audio.play().then(()=>button.textContent="Ⅱ").catch(()=>alert("This voice note could not be played. Please try again."));}else{audio.pause();button.textContent="▶";}}
+function seekEquipVoicePlayer(input){const audio=input.closest(".em-voice-card")?.querySelector("audio");if(audio&&Number.isFinite(audio.duration))audio.currentTime=(Number(input.value)/100)*audio.duration;}
 async function recordEquipVoiceNote(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in to send a voice note.");return;}
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){alert("Voice recording is not supported by this browser. Please use an updated browser over HTTPS.");return;}
@@ -3051,7 +3104,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     business_name:document.getElementById("profileBusinessName").value.trim(),
     seller_type:document.getElementById("profileSellerType").value,
     country:document.getElementById("profileCountry").value.trim(),
-    state:document.getElementById("profileState").value.trim(),
+    state:getLocationStateValue("profile"),
     city:document.getElementById("profileCity").value.trim(),
     phone:document.getElementById("profilePhone").value.trim(),
     website:document.getElementById("profileWebsite").value.trim(),
@@ -3114,6 +3167,11 @@ let locationCountries = LOCATION_COUNTRY_DATA.map(([name,code])=>({name,code}));
 let locationIsoMap = Object.fromEntries(locationCountries.map(c=>[c.name.toLowerCase(),c.code]));
 const locationStateCache = new Map();
 const locationCityCache = new Map();
+const LOCATION_MANUAL_VALUE = "__equipmarket_other__";
+const LOCATION_STATIC_STATES = {
+  "nigeria": ["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Federal Capital Territory (FCT)","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara"],
+  "united states": ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming","District of Columbia (DC)"]
+};
 const locationReady = Promise.resolve().then(() => {
   document.querySelectorAll("[data-location-country]").forEach(select => {
     const current = select.value;
@@ -3129,15 +3187,39 @@ function fillDatalist(id, values){
   const unique=[...new Set((values||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   list.innerHTML=unique.map(v=>`<option value="${escapeLocationHtml(v)}"></option>`).join("");
 }
+function fillStateSelect(prefix, values){
+  const select=document.getElementById(prefix+"State"); if(!select)return;
+  const current=select.value;
+  const unique=[...new Set((values||[]).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  select.innerHTML='<option value="">Select a state / province</option>'+unique.map(v=>`<option value="${escapeLocationHtml(v)}">${escapeLocationHtml(v)}</option>`).join("")+`<option value="${LOCATION_MANUAL_VALUE}">My state / province is not listed</option>`;
+  if(current && [...select.options].some(o=>o.value===current))select.value=current;
+}
+function getLocationStateValue(prefix){
+  const select=document.getElementById(prefix+"State");
+  if(!select)return "";
+  if(select.value===LOCATION_MANUAL_VALUE)return document.getElementById(prefix+"StateOther")?.value.trim()||"";
+  return select.value.trim();
+}
+function setLocationStateValue(prefix, value){
+  const select=document.getElementById(prefix+"State");
+  const other=document.getElementById(prefix+"StateOther");
+  if(!select)return;
+  const match=[...select.options].find(o=>o.value.toLowerCase()===String(value||"").toLowerCase());
+  if(match){select.value=match.value;if(other)other.style.display="none";}
+  else if(value){select.value=LOCATION_MANUAL_VALUE;if(other){other.style.display="block";other.value=value;}}
+  else {select.value="";if(other){other.style.display="none";other.value="";}}
+}
 async function loadLocationStates(prefix, country, selectedState=""){
   const stateInput=document.getElementById(prefix+"State");
   const cityInput=document.getElementById(prefix+"City");
   if(!stateInput||!cityInput)return;
-  fillDatalist(prefix+"StateOptions",[]); fillDatalist(prefix+"CityOptions",[]);
+  fillStateSelect(prefix,[]);
+  fillDatalist(prefix+"CityOptions",[]);
   cityInput.value="";
   if(!country)return;
   try{
-    let states=locationStateCache.get(country);
+    const normalized=country.trim().toLowerCase();
+    let states=LOCATION_STATIC_STATES[normalized] || locationStateCache.get(country);
     if(!states){
       const response=await fetch(`${LOCATION_API}/states`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({country})});
       if(!response.ok)throw new Error("State lookup failed");
@@ -3145,9 +3227,9 @@ async function loadLocationStates(prefix, country, selectedState=""){
       states=(json.data?.states||[]).map(x=>typeof x==="string"?x:x.name).filter(Boolean);
       locationStateCache.set(country,states);
     }
-    fillDatalist(prefix+"StateOptions",states);
+    fillStateSelect(prefix,states);
   }catch(err){console.warn("Could not load states for",country,err);}
-  if(selectedState){stateInput.value=selectedState; await loadLocationCities(prefix,country,selectedState);}
+  if(selectedState){setLocationStateValue(prefix,selectedState);await loadLocationCities(prefix,country,selectedState);}
 }
 async function loadLocationCities(prefix,country,state){
   const cityInput=document.getElementById(prefix+"City"); if(!cityInput)return;
@@ -3169,19 +3251,24 @@ function setupLocationPrefix(prefix){
   const country=document.getElementById(prefix+"Country");
   const state=document.getElementById(prefix+"State");
   const city=document.getElementById(prefix+"City");
+  const other=document.getElementById(prefix+"StateOther");
   if(!country||!state||!city)return;
-  country.addEventListener("change",()=>{state.value="";city.value="";loadLocationStates(prefix,country.value);});
-  state.addEventListener("change",()=>{city.value="";loadLocationCities(prefix,country.value,state.value.trim());});
+  country.addEventListener("change",()=>{state.value="";city.value="";if(other){other.value="";other.style.display="none";}loadLocationStates(prefix,country.value);});
+  state.addEventListener("change",()=>{
+    city.value="";
+    if(other){other.style.display=state.value===LOCATION_MANUAL_VALUE?"block":"none";if(state.value!==LOCATION_MANUAL_VALUE)other.value="";}
+    if(state.value!==LOCATION_MANUAL_VALUE)loadLocationCities(prefix,country.value,state.value.trim());
+  });
+  other?.addEventListener("change",()=>{city.value="";});
   document.querySelector(`[data-postal-lookup="${prefix}"]`)?.addEventListener("click",()=>lookupPostalLocation(prefix));
 }
 async function setLocationValues(prefix, values={}){
   await locationReady;
   const country=document.getElementById(prefix+"Country");
-  const state=document.getElementById(prefix+"State");
   const city=document.getElementById(prefix+"City");
   if(country)country.value=values.country||"";
   if(country&&values.country)await loadLocationStates(prefix,values.country,values.state||"");
-  if(state)state.value=values.state||"";
+  else setLocationStateValue(prefix,values.state||"");
   if(city)city.value=values.city||"";
   const postal=document.getElementById(prefix+"PostalCode"); if(postal)postal.value=values.postal_code||"";
   const address=document.getElementById(prefix+"Address"); if(address)address.value=values.location_address||"";
@@ -3205,7 +3292,7 @@ async function lookupPostalLocation(prefix){
     const place=data.places?.[0];
     if(!place)throw new Error("No matching place was returned");
     await loadLocationStates(prefix,country.value,place.state||"");
-    if(state)state.value=place.state||"";
+    if(state)setLocationStateValue(prefix,place.state||"");
     if(city)city.value=place["place name"]||"";
     alert("Location found. Please check the country, state and city before saving.");
   }catch(err){alert("We could not find that postal code. You can still select or type your location manually. "+err.message);}
@@ -3331,7 +3418,7 @@ const listingData = {
   price: salePrice,
   currency: f.currency,
   country: f.country,
-  state: f.state || null,
+  state: getLocationStateValue("listing") || null,
   city: f.city,
   postal_code: f.postal_code || null,
   location_address: f.location_address || null,
