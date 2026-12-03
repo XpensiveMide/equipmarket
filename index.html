@@ -3130,7 +3130,7 @@ async function endEquipCall(){if(emCurrentCall?.callId)await db.from("call_sessi
 async function cleanupEquipCall(){if(emCallChannel){await db.removeChannel(emCallChannel);emCallChannel=null;}if(emCurrentCall){emCurrentCall.pc?.close();emCurrentCall.media?.getTracks().forEach(t=>t.stop());}emCurrentCall=null;document.getElementById("emCallOverlay")?.classList.remove("open");document.getElementById("emLocalVideo").srcObject=null;document.getElementById("emRemoteVideo").srcObject=null;}
 function toggleCallMute(){const tracks=emCurrentCall?.media?.getAudioTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emMuteButton").textContent=tracks.some(t=>!t.enabled)?"Unmute microphone":"Mute microphone";}
 function toggleCallCamera(){const tracks=emCurrentCall?.media?.getVideoTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emCameraButton").textContent=tracks.some(t=>!t.enabled)?"Turn camera on":"Turn camera off";}
-async function startEquipLiveLocation(button,listingId,recipientId){
+async async function startEquipLiveLocation(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in first.");return;}
   if(!navigator.geolocation){alert("This browser does not support live location.");return;}
   if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;await stopEquipLiveLocation();button.textContent="⌖ Share live location";return;}
@@ -3145,7 +3145,7 @@ async function startEquipLiveLocation(button,listingId,recipientId){
   }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
   finally{button.disabled=false;}
 }
-async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
+async async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
 async function loadSharedEquipLocations(){
   if(!db||!user)return;const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",user.id).gt("expires_at",new Date().toISOString()).limit(30);
   if(error){console.warn("Shared locations unavailable:",error.message);return;}
