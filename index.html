@@ -3216,38 +3216,39 @@ async function sendEquipSignal(type,payload){
   if(error)throw error;
 }
 async function subscribeToEquipCall(callId){
-  const callUserId=emCurrentCall?.userId;
-  if(!callUserId||user?.id!==callUserId||emCurrentCall?.callId!==callId)return;
+  const callState=emCurrentCall;
+  const callUserId=callState?.userId;
+  if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
   const previousChannel=emCallChannel;
   emCallChannel=null;
   if(previousChannel)await db.removeChannel(previousChannel);
-  if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId)return;
+  if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
   const channel=db.channel("equip-call-"+callId+"-"+callUserId)
     .on("postgres_changes",{event:"UPDATE",schema:"public",table:"call_sessions",filter:"id=eq."+callId},async p=>{
-      if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId)return;
+      if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
       const row=p.new;
       if(row.status==="ended"||row.status==="declined"||row.status==="missed"){
         setCallStatus("Call "+row.status+".");
         setTimeout(()=>{if(emCurrentCall?.userId===callUserId&&emCurrentCall?.callId===callId)cleanupEquipCall();},900);
         return;
       }
-      if(emCurrentCall?.role==="caller"&&row.answer&&!emCurrentCall.pc.remoteDescription){
+      if(callState.role==="caller"&&row.answer&&!callState.pc.remoteDescription){
         try{
-          await emCurrentCall.pc.setRemoteDescription(row.answer);
-          if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId)return;
-          for(const candidate of emCurrentCall.pendingRemoteIce.splice(0))await emCurrentCall.pc.addIceCandidate(candidate);
+          await callState.pc.setRemoteDescription(row.answer);
+          if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+          for(const candidate of callState.pendingRemoteIce.splice(0)){if(user?.id!==callUserId||emCurrentCall!==callState)return;await callState.pc.addIceCandidate(candidate);}
           setCallStatus("Connected or negotiating...");
         }catch(e){console.warn("Call answer could not be applied",e);}
       }
     })
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"call_signals",filter:"call_id=eq."+callId},async p=>{
       const sig=p.new;
-      if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId||sig.sender_id===callUserId||emCurrentCall.seenSignals.has(sig.id))return;
-      emCurrentCall.seenSignals.add(sig.id);
+      if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId||sig.sender_id===callUserId||callState.seenSignals.has(sig.id))return;
+      callState.seenSignals.add(sig.id);
       try{
         if(sig.signal_type==="ice"&&sig.payload){
-          if(!emCurrentCall.pc.remoteDescription)emCurrentCall.pendingRemoteIce.push(sig.payload);
-          else await emCurrentCall.pc.addIceCandidate(sig.payload);
+          if(!callState.pc.remoteDescription)callState.pendingRemoteIce.push(sig.payload);
+          else await callState.pc.addIceCandidate(sig.payload);
         }
       }catch(e){console.warn("ICE candidate could not be applied",e);}
     }).subscribe();
@@ -3259,15 +3260,16 @@ async function subscribeToEquipCall(callId){
   await syncExistingEquipSignals(callId);
 }
 async function syncEquipCallState(callId){
-  const callUserId=emCurrentCall?.userId;
-  if(!callUserId||user?.id!==callUserId||emCurrentCall?.callId!==callId)return;
+  const callState=emCurrentCall;
+  const callUserId=callState?.userId;
+  if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
   const {data,error}=await db.from("call_sessions").select("status,answer").eq("id",callId).maybeSingle();
-  if(error||!data||user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId)return;
+  if(error||!data||user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
   if(data.status==="declined"||data.status==="ended"||data.status==="missed"){setCallStatus("Call "+data.status+".");return;}
-  if(emCurrentCall?.role==="caller"&&data.answer&&!emCurrentCall.pc.remoteDescription){
-    await emCurrentCall.pc.setRemoteDescription(data.answer);
-    if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId)return;
-    for(const candidate of emCurrentCall.pendingRemoteIce.splice(0))await emCurrentCall.pc.addIceCandidate(candidate);
+  if(callState.role==="caller"&&data.answer&&!callState.pc.remoteDescription){
+    await callState.pc.setRemoteDescription(data.answer);
+    if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+    for(const candidate of callState.pendingRemoteIce.splice(0)){if(user?.id!==callUserId||emCurrentCall!==callState)return;await callState.pc.addIceCandidate(candidate);}
   }
 }
 async function syncExistingEquipSignals(callId){
