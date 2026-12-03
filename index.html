@@ -3270,11 +3270,22 @@ async function syncEquipCallState(callId){
   }
 }
 async function syncExistingEquipSignals(callId){
-  const activeCallUserId=emCurrentCall?.userId;
-  if(!activeCallUserId||user?.id!==activeCallUserId)return;
+  const activeCall=emCurrentCall;
+  const activeCallUserId=activeCall?.userId;
+  if(!activeCallUserId||user?.id!==activeCallUserId||activeCall.callId!==callId)return;
   const {data,error}=await db.from("call_signals").select("id,sender_id,signal_type,payload").eq("call_id",callId).neq("sender_id",activeCallUserId).order("created_at",{ascending:true});
-  if(error||!emCurrentCall||emCurrentCall.userId!==activeCallUserId)return;
-  for(const sig of data||[]){if(emCurrentCall.seenSignals.has(sig.id))continue;emCurrentCall.seenSignals.add(sig.id);if(sig.signal_type==="ice"&&sig.payload){try{if(!emCurrentCall.pc.remoteDescription)emCurrentCall.pendingRemoteIce.push(sig.payload);else await emCurrentCall.pc.addIceCandidate(sig.payload);}catch(e){console.warn("Stored ICE candidate could not be applied",e);}}}
+  if(error||user?.id!==activeCallUserId||emCurrentCall!==activeCall||activeCall.callId!==callId)return;
+  for(const sig of data||[]){
+    if(user?.id!==activeCallUserId||emCurrentCall!==activeCall||activeCall.callId!==callId)return;
+    if(activeCall.seenSignals.has(sig.id))continue;
+    activeCall.seenSignals.add(sig.id);
+    if(sig.signal_type==="ice"&&sig.payload){
+      try{
+        if(!activeCall.pc.remoteDescription)activeCall.pendingRemoteIce.push(sig.payload);
+        else await activeCall.pc.addIceCandidate(sig.payload);
+      }catch(e){console.warn("Stored ICE candidate could not be applied",e);}
+    }
+  }
 }
 async function loadIncomingEquipCalls(){
   if(!db||!user)return;
