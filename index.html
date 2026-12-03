@@ -3080,8 +3080,8 @@ async function startEquipCall(listingId,recipientId,callType){
     setCallStatus("Calling the other participant...");
   }catch(err){
     if(callRowId&&user?.id!==callerId)await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);
-    if(media&&!emCurrentCall)media.getTracks().forEach(t=>t.stop());
-    await cleanupEquipCall();
+    if(emCurrentCall?.userId===callerId)await cleanupEquipCall();
+    else{media?.getTracks().forEach(t=>t.stop());}
     alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));
   }
 }
@@ -3139,19 +3139,33 @@ async function loadIncomingEquipCalls(){
   (data||[]).forEach(c=>{const node=document.createElement("div");node.className="incoming-call";node.innerHTML=`<b>Incoming ${c.call_type==="video"?"video":"voice"} call</b><p class="muted">A buyer or seller is calling about an equipment conversation.</p><button type="button" onclick="answerEquipCall('${safe(c.id)}')">Accept</button> <button type="button" class="secondary" onclick="declineEquipCall('${safe(c.id)}')">Decline</button>`;box.prepend(node)});
 }
 async function answerEquipCall(callId){
+  if(!db||!user){alert("Please sign in before answering.");return;}
+  const calleeId=user.id;
+  let media=null,pc=null;
   try{
     const {data:row,error}=await db.from("call_sessions").select("*").eq("id",callId).single();if(error)throw error;
-    if(row.callee_id!==user.id||row.status!=="ringing")throw new Error("This call is no longer available.");
-    const media=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});
-    const pc=new RTCPeerConnection(await rtcConfig());media.getTracks().forEach(t=>pc.addTrack(t,media));
-    emCurrentCall={pc,media,callId,role:"callee",listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
+    if(user?.id!==calleeId||row.callee_id!==calleeId||row.status!=="ringing")throw new Error("This call is no longer available.");
+    media=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});
+    if(user?.id!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    const config=await rtcConfig();
+    if(user?.id!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    pc=new RTCPeerConnection(config);media.getTracks().forEach(t=>pc.addTrack(t,media));
+    emCurrentCall={pc,media,callId,role:"callee",userId:calleeId,listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
     setupCallMedia(row.call_type);pc.ontrack=e=>{document.getElementById("emRemoteVideo").srcObject=e.streams[0]};
-    pc.onicecandidate=e=>{if(e.candidate)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
+    pc.onicecandidate=e=>{if(e.candidate&&emCurrentCall?.userId===calleeId)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
     pc.onconnectionstatechange=()=>setCallStatus("Call status: "+pc.connectionState);
-    await pc.setRemoteDescription(row.offer);const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
-    const {error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId);if(updateError)throw updateError;
+    await pc.setRemoteDescription(row.offer);
+    if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+    if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    const {error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId).eq("callee_id",calleeId);if(updateError)throw updateError;
+    if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     await subscribeToEquipCall(callId);await loadIncomingEquipCalls();
-  }catch(err){alert("Could not answer call: "+(err?.message||"Please try again."));await cleanupEquipCall();}
+  }catch(err){
+    if(emCurrentCall?.userId===calleeId)await cleanupEquipCall();
+    else{pc?.close();media?.getTracks().forEach(t=>t.stop());}
+    alert("Could not answer call: "+(err?.message||"Please try again."));
+  }
 }
 async function declineEquipCall(callId){const {error}=await db.from("call_sessions").update({status:"declined"}).eq("id",callId);if(error)alert(error.message);await loadIncomingEquipCalls();}
 async function endEquipCall(){if(emCurrentCall?.callId)await db.from("call_sessions").update({status:"ended"}).eq("id",emCurrentCall.callId);await cleanupEquipCall();}
