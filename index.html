@@ -2790,7 +2790,9 @@ async function saveReportStatus(reportId){
  if(error){alert("Could not update report: "+error.message);return}
  await loadAdminReports();
 }
+let messageLoadGeneration=0;
 async function loadMessages(){
+  const loadGeneration=++messageLoadGeneration;
   const box=document.getElementById("messageInbox");
   if(!box)return;
 
@@ -2810,7 +2812,7 @@ async function loadMessages(){
     .order("created_at",{ascending:false})
     .limit(500);
 
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==messageLoadGeneration)return;
   if(error){
     box.textContent="Could not load messages: "+error.message;
     return;
@@ -2828,14 +2830,14 @@ async function loadMessages(){
   if(listingIds.length){
     const {data:listings,error:listingError}=await db.from("listings")
       .select("id,title").in("id",listingIds);
-    if(user?.id!==activeUserId)return;
+    if(user?.id!==activeUserId||loadGeneration!==messageLoadGeneration)return;
     if(!listingError)(listings||[]).forEach(listing=>listingTitleById.set(listing.id,listing.title));
   }
 
   const messageIds=data.map(m=>m.id);
   let attachmentsByMessage={};
   const {data:attachments, error:attachmentError}=await db.from("message_attachments").select("id,message_id,storage_path,mime_type,duration_seconds").in("message_id",messageIds);
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==messageLoadGeneration)return;
   if(attachmentError){console.warn("Voice-note attachments could not be loaded:",attachmentError.message);}
   else (attachments||[]).forEach(a=>{(attachmentsByMessage[a.message_id] ||= []).push(a)});
 
