@@ -2035,8 +2035,15 @@ function init(){
 
     db.auth.onAuthStateChange((_e,s)=>{
       const previousUser=user;
-      user=s?.user||null;
-      if(previousUser&&!user){cleanupEquipCall();stopEquipLiveLocation();if(emCommChannel){db.removeChannel(emCommChannel);emCommChannel=null;}}
+      const nextUser=s?.user||null;
+      if(previousUser?.id!==nextUser?.id){
+        // Tear down account-scoped communication before adopting the new identity.
+        void cleanupEquipCall();
+        if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
+        emLocationShareId=null;
+        if(emCommChannel){void db.removeChannel(emCommChannel);emCommChannel=null;}
+      }
+      user=nextUser;
       isAdmin=false;
       updateNav();
       startMessageNotifications();
@@ -3145,7 +3152,7 @@ async function startEquipLiveLocation(button,listingId,recipientId){
   }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
   finally{button.disabled=false;}
 }
-async async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
+async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
 async function loadSharedEquipLocations(){
   if(!db||!user)return;const {data,error}=await db.from("location_shares").select("id,listing_id,owner_id,latitude,longitude,accuracy,updated_at,expires_at").eq("recipient_id",user.id).gt("expires_at",new Date().toISOString()).limit(30);
   if(error){console.warn("Shared locations unavailable:",error.message);return;}
