@@ -740,6 +740,28 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .call-status,.location-status{font-size:11px;color:#827b70;padding:4px 14px 8px;background:#fbfaf7}
 @media(max-width:520px){.message-line{max-width:94%}.conversation-messages{padding:14px 10px}.em-voice-card{min-width:min(235px,65vw)}.conversation-reply-form{grid-template-columns:1fr auto;gap:7px}.conversation-reply-form .formrow button{padding:0 13px;font-size:12px}.communication-tools{gap:6px}.communication-tools button{font-size:11px;padding:8px 10px}}
 
+
+/* Compact mobile-first conversation composer and call header */
+.conversation-heading{display:flex;flex-direction:column;gap:3px;min-width:0}
+.conversation-heading b{overflow-wrap:anywhere}
+.conversation-call-actions{display:flex;gap:8px;flex-shrink:0}
+.conversation-icon-button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(199,168,108,.55);background:#292b2b;color:#f5ead5;font-size:17px;display:grid;place-items:center;padding:0}
+.conversation-icon-button:active{background:#4a4030}
+.conversation-reply-form{display:flex!important;align-items:center!important;gap:8px!important;grid-template-columns:none!important;position:relative}
+.conversation-reply-form label{display:none!important}
+.conversation-reply-form textarea{flex:1;min-width:0;grid-column:auto!important;min-height:44px;max-height:120px;resize:vertical;border-radius:22px;padding:12px 15px}
+.composer-attachments{position:relative;flex:0 0 38px}
+.composer-attachments summary{list-style:none;width:38px;height:38px;border:1px solid #ded4c1;border-radius:50%;display:grid;place-items:center;background:#faf9f6;color:#5b4b32;font-size:23px;cursor:pointer}
+.composer-attachments summary::-webkit-details-marker{display:none}
+.composer-attachment-menu{position:absolute;bottom:48px;left:0;z-index:20;min-width:190px;padding:7px;background:#fff;border:1px solid #e2d9c8;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.composer-attachment-menu button{width:100%;text-align:left;border:0;background:#fff;color:#292a2b;padding:11px;border-radius:8px}
+.composer-attachment-menu button:active{background:#f4f0e8}
+.composer-mic-button{flex:0 0 38px;width:38px;height:38px;border:0;border-radius:50%;background:#292b2b;color:#f5ead5;padding:0;font-size:17px;display:grid;place-items:center}
+.conversation-reply-form .formrow{grid-column:auto!important;align-self:auto!important}
+.conversation-reply-form .formrow button{width:42px;height:42px;border-radius:50%;padding:0;font-size:18px;display:grid;place-items:center}
+.conversation-reply-form .reply-status{flex-basis:100%;width:100%}
+@media(max-width:520px){.conversation-head{padding:13px}.conversation-reply-form{gap:6px!important;padding:10px!important}.composer-attachments{flex-basis:34px}.composer-attachments summary{width:34px;height:34px}.composer-mic-button{flex-basis:34px;width:34px;height:34px}.conversation-reply-form .formrow button{width:38px;height:38px}}
+
 </style>
 </head>
 <body>
@@ -2705,8 +2727,14 @@ async function loadMessages(){
   box.innerHTML=Array.from(conversations.values()).map(conversation=>`
     <section class="conversation" data-conversation="${safe(conversation.key)}">
       <div class="conversation-head">
-        <b>${safe(conversation.title)}</b>
-        <small>${conversation.messages.length} message(s)</small>
+        <div class="conversation-heading">
+          <b>${safe(conversation.title)}</b>
+          <small>${conversation.messages.length} message(s)</small>
+        </div>
+        <div class="conversation-call-actions" aria-label="Call options">
+          <button type="button" class="conversation-icon-button" aria-label="Start voice call" title="Voice call" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','audio')">☎</button>
+          <button type="button" class="conversation-icon-button" aria-label="Start video call" title="Video call" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','video')">▣</button>
+        </div>
       </div>
       <div class="conversation-messages">
         ${conversation.messages.slice().reverse().map(m=>{
@@ -2731,16 +2759,16 @@ async function loadMessages(){
           </div>`;
         }).join("")}
       </div>
-      <div class="communication-tools">
-        <button type="button" class="secondary" onclick="recordEquipVoiceNote(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">🎙 Voice note</button>
-        <button type="button" class="secondary" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','audio')">☎ Voice call</button>
-        <button type="button" class="secondary" onclick="startEquipCall('${safe(conversation.listingId)}','${safe(conversation.otherId)}','video')">▣ Video call</button>
-        <button type="button" class="secondary" onclick="startEquipLiveLocation(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">⌖ Share live location</button>
-      </div>
       <form class="conversation-reply-form" data-listing-id="${safe(conversation.listingId)}" data-recipient-id="${safe(conversation.otherId)}">
-        <label>Message</label>
-        <textarea name="reply" required maxlength="3000" placeholder="Type a message..."></textarea>
-        <div class="formrow"><button type="submit" aria-label="Send message">➤ Send</button></div>
+        <details class="composer-attachments">
+          <summary aria-label="Open attachments" title="Attachments">＋</summary>
+          <div class="composer-attachment-menu">
+            <button type="button" onclick="startEquipLiveLocation(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">⌖ Share live location</button>
+          </div>
+        </details>
+        <textarea name="reply" required maxlength="3000" placeholder="Message..." aria-label="Write a message"></textarea>
+        <button type="button" class="composer-mic-button" aria-label="Record voice note" title="Voice note" onclick="recordEquipVoiceNote(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">🎙</button>
+        <div class="formrow"><button type="submit" aria-label="Send message" title="Send message">➤</button></div>
         <p class="muted reply-status" aria-live="polite"></p>
       </form>
       <div class="call-status" id="call-status-${safe(conversation.key)}" aria-live="polite">Calls and location sharing are private and require your permission.</div>
