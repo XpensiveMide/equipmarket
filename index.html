@@ -2696,8 +2696,10 @@ async function loadMessages(){
   const activeUserId=user.id;
   box.textContent="Loading conversations...";
 
+  // Fetch messages independently of the listings relationship. This avoids
+  // a missing/ambiguous PostgREST foreign-key relationship breaking the inbox.
   const {data,error}=await db.from("messages")
-    .select("id,listing_id,sender_id,recipient_id,message,created_at,listings(title,seller_id)")
+    .select("id,listing_id,sender_id,recipient_id,message,created_at")
     .or(`sender_id.eq.${activeUserId},recipient_id.eq.${activeUserId}`)
     .order("created_at",{ascending:false})
     .limit(500);
@@ -2712,6 +2714,18 @@ async function loadMessages(){
     await loadIncomingEquipCalls();
     return;
   }
+
+  // Load listing titles separately; messages remain readable even if listing
+  // metadata is unavailable or a listing has since been removed.
+  const listingIds=[...new Set(data.map(m=>m.listing_id).filter(Boolean))];
+  const listingTitleById=new Map();
+  if(listingIds.length){
+    const {data:listings,error:listingError}=await db.from("listings")
+      .select("id,title").in("id",listingIds);
+    if(user?.id!==activeUserId)return;
+    if(!listingError)(listings||[]).forEach(listing=>listingTitleById.set(listing.id,listing.title));
+  }
+
   const messageIds=data.map(m=>m.id);
   let attachmentsByMessage={};
   const {data:attachments, error:attachmentError}=await db.from("message_attachments").select("id,message_id,storage_path,mime_type,duration_seconds").in("message_id",messageIds);
@@ -2727,7 +2741,7 @@ async function loadMessages(){
         key,
         listingId:m.listing_id,
         otherId,
-        title:m.listings?.title||"Equipment listing",
+        title:listingTitleById.get(m.listing_id)||"Equipment listing",
         messages:[]
       });
     }
