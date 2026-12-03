@@ -2947,7 +2947,7 @@ const EM_RTC_CONFIG={iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stu
 // For dependable worldwide calling, configure a TURN provider here and add the same
 // credentials in the Supabase Edge Function / secret store if server-side signaling is added.
 const EM_TURN_SERVERS=[];
-let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null;
+let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null,emLocationOwnerId=null;
 let emVoiceChunks=[];
 function getVoiceNoteUrl(path){
   if(!db||!path)return "";
@@ -3250,8 +3250,24 @@ async function answerEquipCall(callId){
     alert("Could not answer call: "+(err?.message||"Please try again."));
   }
 }
-async function declineEquipCall(callId){const {error}=await db.from("call_sessions").update({status:"declined"}).eq("id",callId);if(error)alert(error.message);await loadIncomingEquipCalls();}
-async function endEquipCall(){if(emCurrentCall?.callId)await db.from("call_sessions").update({status:"ended"}).eq("id",emCurrentCall.callId);await cleanupEquipCall();}
+async function declineEquipCall(callId){
+  if(!db||!user){alert("Please sign in first.");return;}
+  const calleeId=user.id;
+  const {error}=await db.from("call_sessions").update({status:"declined"}).eq("id",callId).eq("callee_id",calleeId).eq("status","ringing");
+  if(user?.id!==calleeId)return;
+  if(error)alert(error.message);
+  await loadIncomingEquipCalls();
+}
+async function endEquipCall(){
+  const activeCall=emCurrentCall;
+  if(!activeCall){await cleanupEquipCall();return;}
+  const callUserId=activeCall.userId;
+  if(!db||!callUserId||user?.id!==callUserId){await cleanupEquipCall();return;}
+  const {error}=await db.from("call_sessions").update({status:"ended"}).eq("id",activeCall.callId).or("caller_id.eq."+callUserId+",callee_id.eq."+callUserId);
+  if(user?.id!==callUserId||emCurrentCall!==activeCall)return;
+  if(error)console.warn("Could not end call:",error.message);
+  await cleanupEquipCall();
+}
 async function cleanupEquipCall(){if(emCallChannel){await db.removeChannel(emCallChannel);emCallChannel=null;}if(emCurrentCall){emCurrentCall.pc?.close();emCurrentCall.media?.getTracks().forEach(t=>t.stop());}emCurrentCall=null;document.getElementById("emCallOverlay")?.classList.remove("open");document.getElementById("emLocalVideo").srcObject=null;document.getElementById("emRemoteVideo").srcObject=null;}
 function toggleCallMute(){const tracks=emCurrentCall?.media?.getAudioTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emMuteButton").textContent=tracks.some(t=>!t.enabled)?"Unmute microphone":"Mute microphone";}
 function toggleCallCamera(){const tracks=emCurrentCall?.media?.getVideoTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emCameraButton").textContent=tracks.some(t=>!t.enabled)?"Turn camera on":"Turn camera off";}
@@ -3273,6 +3289,7 @@ async function startEquipLiveLocation(button,listingId,recipientId){
     }
     const shareId=share.id;
     emLocationShareId=shareId;
+    emLocationOwnerId=ownerId;
     emLocationWatch=navigator.geolocation.watchPosition(async p=>{
       if(user?.id!==ownerId||emLocationShareId!==shareId)return;
       const {error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
@@ -3282,7 +3299,17 @@ async function startEquipLiveLocation(button,listingId,recipientId){
   }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
   finally{button.disabled=false;}
 }
-async function stopEquipLiveLocation(){if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}if(emLocationShareId){const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",emLocationShareId);if(error)console.warn(error.message);}emLocationShareId=null;}
+async function stopEquipLiveLocation(){
+  const shareId=emLocationShareId;
+  const ownerId=emLocationOwnerId;
+  if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
+  emLocationShareId=null;
+  emLocationOwnerId=null;
+  if(shareId&&db&&ownerId){
+    const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
+    if(error)console.warn("Could not stop location sharing:",error.message);
+  }
+}
 async function loadSharedEquipLocations(){
   if(!db||!user)return;
   const activeUserId=user.id;
@@ -3658,6 +3685,7 @@ document.getElementById("newListing").addEventListener("submit", async e => {
   }
 
   const form = e.target;
+  const listingOwnerId = user.id;
   const f = Object.fromEntries(new FormData(form));
   const files = Array.from(
     document.getElementById("listingPhotos").files || []
@@ -3690,6 +3718,7 @@ document.getElementById("newListing").addEventListener("submit", async e => {
         .upload(path, file, { contentType: file.type });
 
       if (uploadError) throw uploadError;
+      if(user?.id!==listingOwnerId)throw new Error("Your account changed during the upload. Please sign in again before saving.");
 
       uploadedPaths.push(path);
 
@@ -3760,21 +3789,25 @@ const listingData = {
 };
 
 
+    if(user?.id!==listingOwnerId)throw new Error("Your account changed. The listing was not saved.");
     if (isEditing) {
       const { error } = await db.from("listings")
         .update(listingData)
         .eq("id", editingListingId)
-        .eq("seller_id", user.id);
+        .eq("seller_id", listingOwnerId);
 
+      if(user?.id!==listingOwnerId)throw new Error("Your account changed while saving. Please check your listings before retrying.");
       if (error) throw error;
     } else {
       // The database assigns seller_id from the authenticated session.
       // status, id, and created_at are supplied by database defaults.
-      const { error } = await db.from("listings").insert(listingData);
+      const { error } = await db.from("listings").insert({...listingData,seller_id:listingOwnerId});
 
+      if(user?.id!==listingOwnerId)throw new Error("Your account changed while publishing. Please check your listings before retrying.");
       if (error) throw error;
     }
 
+    if(user?.id!==listingOwnerId)throw new Error("Your account changed. Please sign in again.");
     form.reset();
     syncListingPriceRequirement();
     editingListingId = null;
@@ -3795,7 +3828,7 @@ const listingData = {
       await db.storage.from("listing-images").remove(uploadedPaths);
     }
 
-    alert("Could not save listing: " + error.message);
+    if(user?.id===listingOwnerId)alert("Could not save listing: " + error.message);
   }
 });
 
@@ -3807,12 +3840,14 @@ async function editListing(id) {
     return;
   }
 
+  const listingOwnerId=user.id;
   const { data, error } = await db.from("listings")
     .select("id,title,category,price,currency,country,state,city,postal_code,location_address,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("id", id)
-    .eq("seller_id", user.id)
+    .eq("seller_id", listingOwnerId)
     .single();
 
+  if(user?.id!==listingOwnerId)return;
   if (error) {
     alert("Could not open listing: " + error.message);
     return;
@@ -3836,6 +3871,7 @@ async function editListing(id) {
   form.elements.namedItem("price").value = data.price ?? "";
   form.elements.namedItem("currency").value = data.currency || "USD";
   await setLocationValues("listing",data);
+  if(user?.id!==listingOwnerId)return;
   form.elements.namedItem("description").value = data.description || "";
 
   form.elements.namedItem("offer_type").value =
@@ -3888,6 +3924,7 @@ async function removeListing(id) {
   );
 
   if (!confirmed) return;
+  const listingOwnerId=user.id;
 
   const buttons = document.querySelectorAll(
     `button[onclick="removeListing('${id}')"]`
@@ -3903,9 +3940,10 @@ async function removeListing(id) {
       .from("listings")
       .delete()
       .eq("id", id)
-      .eq("seller_id", user.id)
+      .eq("seller_id", listingOwnerId)
       .select("id");
 
+    if(user?.id!==listingOwnerId)return;
     if (error) {
       console.error("Listing deletion error:", error);
       alert("Unable to delete this listing. Please try again.");
@@ -3922,6 +3960,7 @@ async function removeListing(id) {
 
     alert("Your equipment listing was deleted successfully.");
 
+    if(user?.id!==listingOwnerId)return;
     await Promise.all([
       loadMine(),
       loadListings()
@@ -3929,7 +3968,7 @@ async function removeListing(id) {
 
   } catch (error) {
     console.error("Unexpected deletion error:", error);
-    alert("Something went wrong while deleting the listing. Please try again.");
+    if(user?.id===listingOwnerId)alert("Something went wrong while deleting the listing. Please try again.");
 
   } finally {
     buttons.forEach(button => {
