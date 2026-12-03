@@ -1195,6 +1195,7 @@ let notificationUserId=null;
 let notificationBaselineLoaded=false;
 let messageNoticeTimeout=null;
 let messageCheckInProgress=false;
+let messagePollGeneration=0;
 
 function setMessageAlertStatus(message){
  const el=document.getElementById("messageAlertStatus");
@@ -1232,6 +1233,7 @@ async function enableMessageNotifications(){
 async function checkForNewMessages(){
  if(!db||!user||messageCheckInProgress)return;
  const checkingUserId=user.id;
+ const checkingGeneration=messagePollGeneration;
  messageCheckInProgress=true;
  try{
   // Keep this query independent of the listings relationship so a missing
@@ -1241,7 +1243,7 @@ async function checkForNewMessages(){
    .eq("recipient_id",checkingUserId)
    .order("created_at",{ascending:false})
    .limit(50);
-  if(user?.id!==checkingUserId)return;
+  if(user?.id!==checkingUserId||checkingGeneration!==messagePollGeneration)return;
   if(error){
    setMessageAlertStatus("Alert check failed: "+error.message);
    return;
@@ -1270,15 +1272,18 @@ async function checkForNewMessages(){
    loadMessages();
   }
  }catch(e){
-  setMessageAlertStatus("Alert check error: "+(e?.message||"Please refresh the page."));
+  if(checkingGeneration===messagePollGeneration){
+   setMessageAlertStatus("Alert check error: "+(e?.message||"Please refresh the page."));
+  }
  }finally{
-  messageCheckInProgress=false;
+  if(checkingGeneration===messagePollGeneration)messageCheckInProgress=false;
  }
 }
 
 function startMessageNotifications(){
  if(!db||!user){
   if(messagePoller)clearInterval(messagePoller);
+  messagePollGeneration++;
   messagePoller=null;notificationUserId=null;
   knownIncomingMessageIds=new Set();notificationBaselineLoaded=false;
   messageCheckInProgress=false;
@@ -1289,6 +1294,8 @@ function startMessageNotifications(){
  // Do not reset the baseline when the same signed-in user is already polling.
  if(notificationUserId===user.id && messagePoller)return;
  if(messagePoller)clearInterval(messagePoller);
+ messagePollGeneration++;
+ messageCheckInProgress=false;
  notificationUserId=user.id;
  knownIncomingMessageIds=new Set();
  notificationBaselineLoaded=false;
