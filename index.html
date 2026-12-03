@@ -2888,9 +2888,13 @@ function syncListingPriceRequirement(){
   const priceInput = form.elements.namedItem("price");
   if(!priceInput) return;
   const saleRequired = offerType !== "rent";
-  priceInput.required = saleRequired;
+  // Never use browser-native required validation for sale price. On some
+  // mobile browsers this can retain stale required state after changing
+  // the offer type. The submit handler below validates sale/both manually.
+  priceInput.required = false;
+  priceInput.removeAttribute("required");
   priceInput.setAttribute("aria-required", String(saleRequired));
-  priceInput.placeholder = saleRequired ? "e.g. 25000" : "Not required for rental-only listings";
+  priceInput.placeholder = saleRequired ? "Enter sale price when offering for sale" : "Not required for rental-only listings";
 }
 
 document.getElementById("newListing").elements.namedItem("offer_type")
