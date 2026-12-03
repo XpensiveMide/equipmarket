@@ -856,7 +856,7 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <div class="box"><h3>Create a listing</h3><form id="newListing">
 <label>Equipment name</label><input name="title" required maxlength="120" placeholder="e.g. Used wheel loader">
 <label>Category</label><select name="category"><option>Construction</option><option>Industrial</option><option>Agricultural</option></select>
-<label>Price</label><input name="price" type="number" min="0" step="0.01" placeholder="e.g. 25000" required>
+<label>Sale price (required only when offering for sale)</label><input name="price" type="number" min="0" step="0.01" placeholder="e.g. 25000">
 <label>Currency</label><select name="currency"><option>USD</option><option>NGN</option><option>GBP</option><option>EUR</option><option>CAD</option></select>
 <label>Country</label><input name="country" required placeholder="e.g. Nigeria">
 <label>City</label><input name="city" required placeholder="e.g. Akure">
@@ -1643,7 +1643,14 @@ async function openVerificationDocument(applicationId){
 }
 
 async function openBuyerVerificationDocument(applicationId) {
+  const documentWindow = window.open("about:blank", "_blank");
+  if (!documentWindow) {
+    alert("Allow pop-ups for EquipMarket to view private verification documents.");
+    return;
+  }
+
   if (!db || !user || !await checkAdminAccess()) {
+    documentWindow.close();
     alert("Authorized admin access is required.");
     return;
   }
@@ -1655,6 +1662,7 @@ async function openBuyerVerificationDocument(applicationId) {
     .single();
 
   if (error || !data?.document_path) {
+    documentWindow.close();
     alert("Could not find the buyer's submitted document.");
     return;
   }
@@ -1663,12 +1671,13 @@ async function openBuyerVerificationDocument(applicationId) {
     .from(BUYER_VERIFICATION_BUCKET)
     .createSignedUrl(data.document_path, 300);
 
-  if (linkError) {
-    alert("Could not open document: " + linkError.message);
+  if (linkError || !linkData?.signedUrl) {
+    documentWindow.close();
+    alert("Could not open document: " + (linkError?.message || "Signed link unavailable."));
     return;
   }
 
-  window.open(linkData.signedUrl, "_blank", "noopener");
+  documentWindow.location.href = linkData.signedUrl;
 }
 
 async function saveVerificationStatus(applicationId){
@@ -2812,8 +2821,6 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
   }
 
   const profile={
-    id:user.id,
-    email:user.email,
     business_name:document.getElementById("profileBusinessName").value.trim(),
     seller_type:document.getElementById("profileSellerType").value,
     country:document.getElementById("profileCountry").value.trim(),
@@ -2826,10 +2833,18 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
   const status=document.getElementById("profileStatus");
   status.textContent="Saving profile...";
 
-  const {error}=await db.from("profiles").upsert(profile,{onConflict:"id"});
+  const {data:updatedProfile,error}=await db.from("profiles")
+    .update(profile)
+    .eq("id",user.id)
+    .select("id")
+    .maybeSingle();
 
   if(error){
     status.textContent="Could not save: "+error.message;
+    return;
+  }
+  if(!updatedProfile){
+    status.textContent="Your profile record was not found. Please sign out and sign in again, then try once more.";
     return;
   }
 
@@ -2865,6 +2880,22 @@ async function loadMine(){
 
 let editingListingId = null;
 let editingListingImageUrls = [];
+
+function syncListingPriceRequirement(){
+  const form = document.getElementById("newListing");
+  if(!form) return;
+  const offerType = form.elements.namedItem("offer_type")?.value || "sale";
+  const priceInput = form.elements.namedItem("price");
+  if(!priceInput) return;
+  const saleRequired = offerType !== "rent";
+  priceInput.required = saleRequired;
+  priceInput.setAttribute("aria-required", String(saleRequired));
+  priceInput.placeholder = saleRequired ? "e.g. 25000" : "Not required for rental-only listings";
+}
+
+document.getElementById("newListing").elements.namedItem("offer_type")
+  .addEventListener("change", syncListingPriceRequirement);
+syncListingPriceRequirement();
 
 document.getElementById("newListing").addEventListener("submit", async e => {
   e.preventDefault();
@@ -2919,11 +2950,19 @@ document.getElementById("newListing").addEventListener("submit", async e => {
 
     
 const offerType = f.offer_type || "sale";
+if(!["sale", "rent", "both"].includes(offerType)){
+  throw new Error("Choose whether the equipment is for sale, rent, or both.");
+}
 
 const toPrice = value =>
   value === undefined || value.trim() === ""
     ? null
     : Number(value);
+
+const salePrice = toPrice(f.price);
+if(offerType !== "rent" && (salePrice === null || !Number.isFinite(salePrice) || salePrice < 0)){
+  throw new Error("Enter a valid sale price, or choose For rent only.");
+}
 
 const dailyPrice = toPrice(f.rental_daily_price);
 const weeklyPrice = toPrice(f.rental_weekly_price);
@@ -2943,13 +2982,13 @@ if (
     price !== null && (!Number.isFinite(price) || price < 0)
   )
 ) {
-  throw new Error("Rental prices must be valid positive numbers.");
+  throw new Error("Rental prices must be valid non-negative numbers.");
 }
 
 const listingData = {
   title: f.title,
   category: f.category,
-  price: Number(f.price),
+  price: salePrice,
   currency: f.currency,
   country: f.country,
   city: f.city,
@@ -2982,6 +3021,7 @@ const listingData = {
     }
 
     form.reset();
+    syncListingPriceRequirement();
     editingListingId = null;
     editingListingImageUrls = [];
 
@@ -3047,6 +3087,7 @@ async function editListing(id) {
   form.elements.namedItem("offer_type").value =
     data.available_for_sale && data.available_for_rent ? "both" :
     data.available_for_rent ? "rent" : "sale";
+  syncListingPriceRequirement();
 
   form.elements.namedItem("rental_daily_price").value =
     data.rental_daily_price ?? "";
@@ -3444,5 +3485,4 @@ init();
 
 
 </script>
-</body></html>
 </body></html>
