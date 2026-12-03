@@ -2903,7 +2903,7 @@ function stopEquipRecordingVisual(button){
   if(form){
     const panel=form.querySelector(".em-recording-panel");
     if(panel){panel.hidden=true;panel.querySelector(".em-recording-time").textContent="0:00";panel.querySelectorAll(".em-recording-wave i").forEach(bar=>bar.style.height="5px");}
-    form.querySelector("textarea")?.removeAttribute("hidden");
+    const messageInput=form.querySelector("textarea");if(messageInput){messageInput.removeAttribute("hidden");messageInput.required=true;}
     form.querySelector(".composer-attachments")?.removeAttribute("hidden");
     const send=form.querySelector('.formrow button');if(send)send.hidden=false;
   }
@@ -2914,7 +2914,7 @@ function startEquipRecordingVisual(button,stream){
   const panel=form?.querySelector(".em-recording-panel");
   if(!panel)return;
   panel.hidden=false;
-  form.querySelector("textarea")?.setAttribute("hidden","");
+  const messageInput=form.querySelector("textarea");if(messageInput){messageInput.setAttribute("hidden","");messageInput.required=false;}
   form.querySelector(".composer-attachments")?.setAttribute("hidden","");
   const send=form.querySelector('.formrow button');if(send){send.hidden=false;send.disabled=false;send.textContent='➤';send.setAttribute('aria-label','Send voice note');send.title='Stop and send voice note';}
   const bars=[...panel.querySelectorAll(".em-recording-wave i")];
