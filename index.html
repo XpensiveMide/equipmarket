@@ -757,6 +757,16 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .composer-attachment-menu button{width:100%;text-align:left;border:0;background:#fff;color:#292a2b;padding:11px;border-radius:8px}
 .composer-attachment-menu button:active{background:#f4f0e8}
 .composer-mic-button{flex:0 0 38px;width:38px;height:38px;border:0;border-radius:50%;background:#292b2b;color:#f5ead5;padding:0;font-size:17px;display:grid;place-items:center}
+.em-recording-panel{flex:1 1 100%;min-width:0;min-height:58px;display:flex;align-items:center;gap:10px;padding:9px 13px;border:1px solid #e5d9c5;border-radius:18px;background:#faf8f3;color:#292b2b}
+.em-recording-panel[hidden]{display:none!important}
+.em-recording-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#d94b43;box-shadow:0 0 0 5px rgba(217,75,67,.12);animation:emRecordPulse 1.2s infinite}
+.em-recording-time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#39352e}
+.em-recording-wave{height:34px;min-width:0;flex:1;display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+.em-recording-wave i{display:block;width:3px;min-width:2px;height:5px;border-radius:5px;background:#b99a62;transition:height .08s linear}
+.em-recording-label{font-size:11px;color:#82745e;white-space:nowrap}
+.composer-mic-button.is-recording{background:#c84d45;color:#fff;animation:emRecordPulse 1.2s infinite}
+@keyframes emRecordPulse{50%{opacity:.65;box-shadow:0 0 0 8px rgba(217,75,67,.06)}}
+
 .conversation-reply-form .formrow{grid-column:auto!important;align-self:auto!important}
 .conversation-reply-form .formrow button{width:42px;height:42px;border-radius:50%;padding:0;font-size:18px;display:grid;place-items:center}
 .conversation-reply-form .reply-status{flex-basis:100%;width:100%}
@@ -2767,6 +2777,12 @@ async function loadMessages(){
           </div>
         </details>
         <textarea name="reply" required maxlength="3000" placeholder="Message..." aria-label="Write a message"></textarea>
+        <div class="em-recording-panel" hidden aria-live="polite">
+          <span class="em-recording-dot"></span>
+          <span class="em-recording-time">0:00</span>
+          <div class="em-recording-wave" aria-label="Live audio waveform">${Array.from({length:36},()=>'<i></i>').join("")}</div>
+          <span class="em-recording-label">Recording</span>
+        </div>
         <button type="button" class="composer-mic-button" aria-label="Record voice note" title="Voice note" onclick="recordEquipVoiceNote(this,'${safe(conversation.listingId)}','${safe(conversation.otherId)}')">🎙</button>
         <div class="formrow"><button type="submit" aria-label="Send message" title="Send message">➤</button></div>
         <p class="muted reply-status" aria-live="polite"></p>
@@ -2869,20 +2885,79 @@ async function hydrateVoiceNotePlayers(){
 function formatEquipAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
 function toggleEquipVoicePlayer(button){const card=button.closest(".em-voice-card");const audio=card?.querySelector("audio");if(!audio)return;if(audio.paused){document.querySelectorAll("audio.em-voice-audio").forEach(other=>{if(other!==audio){other.pause();const b=other.closest(".em-voice-card")?.querySelector(".em-voice-play");if(b)b.textContent="▶";}});audio.play().then(()=>button.textContent="Ⅱ").catch(()=>alert("This voice note could not be played. Please try again."));}else{audio.pause();button.textContent="▶";}}
 function seekEquipVoicePlayer(input){const audio=input.closest(".em-voice-card")?.querySelector("audio");if(audio&&Number.isFinite(audio.duration))audio.currentTime=(Number(input.value)/100)*audio.duration;}
+let emVoiceVisualFrame=null,emVoiceTimer=null,emVoiceStartedAt=0,emVoiceAudioContext=null;
+function stopEquipRecordingVisual(button){
+  if(emVoiceVisualFrame)cancelAnimationFrame(emVoiceVisualFrame);
+  if(emVoiceTimer)clearInterval(emVoiceTimer);
+  emVoiceVisualFrame=null;emVoiceTimer=null;
+  try{emVoiceAudioContext?.close()}catch(e){}
+  emVoiceAudioContext=null;
+  const form=button?.closest(".conversation-reply-form");
+  if(form){
+    const panel=form.querySelector(".em-recording-panel");
+    if(panel){panel.hidden=true;panel.querySelector(".em-recording-time").textContent="0:00";panel.querySelectorAll(".em-recording-wave i").forEach(bar=>bar.style.height="5px");}
+    form.querySelector("textarea")?.removeAttribute("hidden");
+    form.querySelector(".composer-attachments")?.removeAttribute("hidden");
+    const send=form.querySelector('.formrow button');if(send)send.hidden=false;
+  }
+  if(button){button.classList.remove("is-recording");button.textContent="🎙";button.setAttribute("aria-label","Record voice note");button.title="Voice note";}
+}
+function startEquipRecordingVisual(button,stream){
+  const form=button.closest(".conversation-reply-form");
+  const panel=form?.querySelector(".em-recording-panel");
+  if(!panel)return;
+  panel.hidden=false;
+  form.querySelector("textarea")?.setAttribute("hidden","");
+  form.querySelector(".composer-attachments")?.setAttribute("hidden","");
+  const send=form.querySelector('.formrow button');if(send)send.hidden=true;
+  const bars=[...panel.querySelectorAll(".em-recording-wave i")];
+  let analyser=null,source=null,data=null;
+  try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(AudioContextClass){
+      emVoiceAudioContext=new AudioContextClass();
+      analyser=emVoiceAudioContext.createAnalyser();analyser.fftSize=128;
+      source=emVoiceAudioContext.createMediaStreamSource(stream);source.connect(analyser);
+      data=new Uint8Array(analyser.frequencyBinCount);
+      emVoiceAudioContext.resume?.().catch(()=>{});
+    }
+  }catch(e){console.warn("Live waveform unavailable",e)}
+  const draw=()=>{
+    if(!panel.isConnected||!emRecorder||emRecorder.state!=="recording")return;
+    if(analyser&&data){
+      analyser.getByteFrequencyData(data);
+      bars.forEach((bar,i)=>{
+        const sample=data[Math.min(data.length-1,Math.floor(i*data.length/bars.length))]||0;
+        bar.style.height=Math.max(5,Math.min(32,4+sample*.28))+"px";
+      });
+    }else{
+      bars.forEach((bar,i)=>bar.style.height=(7+Math.abs(Math.sin(Date.now()/180+i*.7))*17)+"px");
+    }
+    emVoiceVisualFrame=requestAnimationFrame(draw);
+  };
+  draw();
+  emVoiceStartedAt=Date.now();
+  const updateTime=()=>{const seconds=Math.floor((Date.now()-emVoiceStartedAt)/1000);panel.querySelector(".em-recording-time").textContent=formatEquipAudioTime(seconds)};
+  updateTime();emVoiceTimer=setInterval(updateTime,250);
+  button.classList.add("is-recording");button.textContent="■";button.setAttribute("aria-label","Stop recording");button.title="Stop recording";
+}
 async function recordEquipVoiceNote(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in to send a voice note.");return;}
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){alert("Voice recording is not supported by this browser. Please use an updated browser over HTTPS.");return;}
   if(emRecorder&&emRecorder.state==="recording"){
-    emRecorder.stop();button.textContent="🎙 Voice note";button.disabled=true;return;
+    button.disabled=true;
+    emRecorder.stop();
+    return;
   }
   try{
     emRecordingStream=await navigator.mediaDevices.getUserMedia({audio:true});
     emVoiceChunks=[];emRecorder=new MediaRecorder(emRecordingStream);
     const startedAt=Date.now();
+    startEquipRecordingVisual(button,emRecordingStream);
     emRecorder.ondataavailable=e=>{if(e.data?.size)emVoiceChunks.push(e.data)};
     emRecorder.onerror=e=>{console.error("Voice recording error",e);alert("Voice recording failed.")};
     emRecorder.onstop=async()=>{
-      button.disabled=true;button.textContent="Uploading voice note...";
+      button.disabled=true;stopEquipRecordingVisual(button);button.textContent="…";button.title="Uploading voice note";
       try{
         const blob=new Blob(emVoiceChunks,{type:emRecorder.mimeType||"audio/webm"});
         const duration=Math.min(300,Math.round((Date.now()-startedAt)/1000));
@@ -2899,10 +2974,17 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
         if(attErr){await db.storage.from(EM_VOICE_BUCKET).remove([path]);throw attErr;}
         await loadMessages();
       }catch(err){alert("Could not send voice note: "+(err?.message||"Please try again."));}
-      finally{emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;emRecorder=null;emVoiceChunks=[];button.disabled=false;button.textContent="🎙 Voice note";}
+      finally{
+        emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;emRecorder=null;emVoiceChunks=[];
+        stopEquipRecordingVisual(button);button.disabled=false;
+      }
     };
-    emRecorder.start();button.textContent="■ Stop recording";
-  }catch(err){alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));}
+    emRecorder.start();
+  }catch(err){
+    stopEquipRecordingVisual(button);
+    emRecordingStream?.getTracks().forEach(t=>t.stop());emRecordingStream=null;
+    alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));
+  }
 }
 function rtcConfig(){return {iceServers:[...EM_RTC_CONFIG.iceServers,...EM_TURN_SERVERS]};}
 async function startEquipCall(listingId,recipientId,callType){
