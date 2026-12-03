@@ -3230,7 +3230,7 @@ async function subscribeToEquipCall(callId){
         setTimeout(()=>{if(emCurrentCall?.userId===callUserId&&emCurrentCall?.callId===callId)cleanupEquipCall();},900);
         return;
       }
-      if(emCurrentCall?.role==="caller"&&row.answer&&!emCurrentCall.pc.currentRemoteDescription){
+      if(emCurrentCall?.role==="caller"&&row.answer&&!emCurrentCall.pc.remoteDescription){
         try{
           await emCurrentCall.pc.setRemoteDescription(row.answer);
           if(user?.id!==callUserId||emCurrentCall?.userId!==callUserId||emCurrentCall?.callId!==callId)return;
