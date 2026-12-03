@@ -2038,21 +2038,24 @@ function init(){
       const nextUser=s?.user||null;
       const accountChanged=previousUser?.id!==nextUser?.id;
       user=nextUser;
-      if(accountChanged){
-        // Defer Supabase and media cleanup outside the auth callback lock.
-        setTimeout(()=>{
-          void cleanupEquipCall();
-          if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
-          emLocationShareId=null;
-          if(emCommChannel){void db.removeChannel(emCommChannel);emCommChannel=null;}
-        },0);
-      }
       isAdmin=false;
       updateNav();
-      // Supabase advises against making Supabase calls inside this callback:
-      // defer all account-scoped queries and polling until after it returns.
-      setTimeout(()=>{
+      // Supabase advises against making Supabase calls inside this callback.
+      // Finish old-account cleanup before creating the new account's channels.
+      setTimeout(async()=>{
+        if(accountChanged){
+          await cleanupEquipCall();
+          if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
+          emLocationShareId=null;
+          if(emCommChannel){await db.removeChannel(emCommChannel);emCommChannel=null;}
+        }
+        if(user?.id!==nextUser?.id)return;
         startMessageNotifications();
+        if(user){
+          subscribeEquipCommunication();
+          await loadIncomingEquipCalls();
+          await loadSharedEquipLocations();
+        }
         checkAdminAccess();
         loadAccountVerification();
         if(_e==="INITIAL_SESSION")loadListings();
