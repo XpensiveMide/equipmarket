@@ -3719,9 +3719,8 @@ document.getElementById("newListing").addEventListener("submit", async e => {
         .upload(path, file, { contentType: file.type });
 
       if (uploadError) throw uploadError;
-      if(user?.id!==listingOwnerId)throw new Error("Your account changed during the upload. Please sign in again before saving.");
-
       uploadedPaths.push(path);
+      if(user?.id!==listingOwnerId)throw new Error("Your account changed during the upload. Please sign in again before saving.");
 
       const { data } = db.storage
         .from("listing-images")
