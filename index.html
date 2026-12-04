@@ -3369,7 +3369,7 @@ async function loadIncomingEquipCalls(){
 async function answerEquipCall(callId){
   if(!db||!user){alert("Please sign in before answering.");return;}
   const calleeId=user.id;
-  if(emCurrentCall||emCallAnswering.has(callId)){alert("A call is already active or being answered. Please finish it first.");return;}
+  if(emCurrentCall||emCallStarting||emCallAnswering.size){alert("A call is already active or being connected. Please finish it first.");return;}
   emCallAnswering.add(callId);
   let media=null,pc=null,callAccepted=false;
   try{
