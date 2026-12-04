@@ -2170,7 +2170,7 @@ db.auth.onAuthStateChange((_e,s)=>{
         if(accountChanged){
           // Remove the previous account's private dashboard content immediately,
           // before any asynchronous call or channel cleanup can delay the new session.
-          ["messageInbox","myListings","accountVerificationStatus","sellerVerificationStatus","buyerVerificationStatus","profileStatus","dashboardAccountEmail"].forEach(id=>{
+          ["messageInbox","myListings","accountVerificationStatus","sellerVerificationStatus","buyerVerificationStatus","profileStatus","dashboardAccountEmail","adminReportList","adminVerificationList","adminBuyerVerificationList","adminReportCount","adminVerificationCount","adminBuyerVerificationCount"].forEach(id=>{
             const panel=document.getElementById(id);
             if(panel)panel.replaceChildren();
           });
