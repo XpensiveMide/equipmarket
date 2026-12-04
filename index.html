@@ -1763,9 +1763,24 @@ async function saveBuyerVerificationStatus(applicationId) {
     return;
   }
 
-  if (status === "approved" &&
-      !confirm("Approve this buyer's verification?")) {
-    return;
+  if (status === "approved") {
+    const {data:application,error:lookupError}=await db
+      .from("buyer_verification_requests")
+      .select("document_path")
+      .eq("id",applicationId)
+      .maybeSingle();
+    if(user?.id!==adminId||!isAdmin)return;
+    if(lookupError||!application){
+      alert("Could not confirm this buyer application: "+(lookupError?.message||"Application not found."));
+      return;
+    }
+    if(!application.document_path){
+      alert("This buyer application has no supporting document. It cannot be approved.");
+      return;
+    }
+    if(!confirm("Approve this buyer's verification? Confirm that the submitted document and identity details have been checked.")){
+      return;
+    }
   }
 
   const { data: updated, error } = await db
