@@ -4367,64 +4367,60 @@ async function removeListing(id) {
     return;
   }
 
-  const confirmed = confirm(
-    "Delete this equipment listing permanently?\n\n" +
-    "This action cannot be undone."
-  );
-
-  if (!confirmed) return;
   const listingOwnerId=user.id;
+  const confirmed = confirm(
+    "Remove this listing from the public marketplace?\n\n" +
+    "The listing will be deactivated. Existing enquiries, messages, reports, call history and photos will be preserved. You can reactivate it later."
+  );
+  if (!confirmed) return;
 
   const buttons = document.querySelectorAll(
     `button[onclick="removeListing('${id}')"]`
   );
-
   buttons.forEach(button => {
     button.disabled = true;
-    button.textContent = "Deleting...";
+    button.textContent = "Removing...";
   });
 
   try {
     const { data, error } = await db
       .from("listings")
-      .delete()
+      .update({status:"inactive"})
       .eq("id", id)
       .eq("seller_id", listingOwnerId)
-      .select("id");
+      .select("id")
+      .maybeSingle();
 
     if(user?.id!==listingOwnerId)return;
     if (error) {
-      console.error("Listing deletion error:", error);
-      alert("Unable to delete this listing. Please try again.");
+      console.error("Listing deactivation error:", error);
+      alert("Unable to remove this listing. Please try again.");
       return;
     }
 
-    if (!data || data.length === 0) {
-      alert(
-        "No listing was deleted. It may already have been removed " +
-        "or may not belong to your account."
-      );
+    if (!data) {
+      alert("No listing was updated. It may already have been removed or may not belong to your account.");
       return;
     }
 
-    if(user?.id!==listingOwnerId)return;
     try {
       await Promise.all([loadMine(), loadListings()]);
-      alert("Your equipment listing was deleted successfully.");
+      if(user?.id===listingOwnerId)alert("Your listing has been removed from public search. Its messages, history and photos have been preserved. You can reactivate it later.");
     } catch (refreshError) {
-      console.error("Listing deleted, but dashboard refresh failed:", refreshError);
-      alert("Your listing was deleted successfully, but the dashboard could not refresh. Please reload the page.");
+      console.error("Listing deactivated, but dashboard refresh failed:", refreshError);
+      if(user?.id===listingOwnerId)alert("Your listing was deactivated and its history was preserved, but the dashboard could not refresh. Please reload the page.");
     }
 
   } catch (error) {
-    console.error("Unexpected deletion error:", error);
-    if(user?.id===listingOwnerId)alert("Something went wrong while deleting the listing. Please try again.");
-
+    console.error("Unexpected listing removal error:", error);
+    if(user?.id===listingOwnerId)alert("Something went wrong while removing the listing. Please try again.");
   } finally {
-    buttons.forEach(button => {
-      button.disabled = false;
-      button.textContent = "Delete";
-    });
+    if(user?.id===listingOwnerId){
+      buttons.forEach(button => {
+        button.disabled = false;
+        button.textContent = "Remove";
+      });
+    }
   }
 }
 
