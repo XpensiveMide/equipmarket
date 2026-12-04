@@ -772,6 +772,20 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .conversation-reply-form .reply-status{flex-basis:100%;width:100%}
 @media(max-width:520px){.conversation-head{padding:13px}.conversation-reply-form{gap:6px!important;padding:10px!important}.composer-attachments{flex-basis:34px}.composer-attachments summary{width:34px;height:34px}.composer-mic-button{flex-basis:34px;width:34px;height:34px}.conversation-reply-form .formrow button{width:38px;height:38px}}
 
+
+/* Secure AI message actions */
+.em-message-ai{margin-top:8px;display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.em-message-ai details{position:relative}
+.em-message-ai summary{list-style:none;cursor:pointer;border:1px solid rgba(154,127,78,.35);border-radius:16px;padding:5px 9px;color:#6c5735;background:rgba(255,255,255,.55);font-size:11px;font-weight:700}
+.em-message-ai summary::-webkit-details-marker{display:none}
+.em-message-ai-menu{display:flex;flex-direction:column;gap:5px;position:absolute;left:0;bottom:28px;z-index:15;min-width:180px;padding:8px;background:#fff;border:1px solid #e5dccb;border-radius:11px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.em-message-ai-menu button{background:#fff;color:#302c25;text-align:left;border:0;border-radius:7px;padding:9px;font-size:12px}
+.em-message-ai-menu button:active{background:#f4f0e8}
+.em-message-ai-menu select{font-size:12px;padding:8px;border-radius:7px;border:1px solid #ddd2bd;background:#fff;color:#292a2b}
+.em-ai-result{margin-top:8px;padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.68);border:1px solid rgba(154,127,78,.25);font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.em-ai-result b{display:block;margin-bottom:4px;color:#725a32;font-size:11px}
+.em-ai-result button{margin-top:7px;padding:7px 10px;border-radius:15px;background:#292b2b;color:#f5ead5;font-size:11px}
+.em-ai-consent-note{margin:0 0 12px;color:#766c5c;font-size:12px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -1087,7 +1101,8 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
       Messages about your listings and your replies appear here.
       <span id="messageAlertStatus">Alerts start when you sign in.</span>
     </p>
-    <div id="messageInbox" class="muted">Sign in to view messages.</div>
+    <p class="em-ai-consent-note">AI message tools send only the selected text to OpenAI after you confirm. Voice recordings and attachments are not sent.</p>
+<div id="messageInbox" class="muted">Sign in to view messages.</div>
   </div>
 </div>
 
@@ -3037,7 +3052,7 @@ async function loadMessages(){
                   <div class="em-voice-duration"><span class="em-voice-current">0:00</span><span class="em-voice-total">${Math.max(1,Math.round(Number(a.duration_seconds)||0))} sec</span></div>
                 </div>
                 <audio class="em-voice-audio" preload="none" data-storage-path="${safe(a.storage_path)}"></audio>
-              </div>`).join(""):`<p>${safe(m.message)}</p>`}
+              </div>`).join(""):`<div class="em-text-message"><p>${safe(m.message)}</p><div class="em-message-ai"><details><summary>✨ Message tools</summary><div class="em-message-ai-menu"><select class="em-ai-language" aria-label="Translation language"><option>English</option><option>French</option><option>Arabic</option><option>Spanish</option><option>Portuguese</option><option>Chinese</option><option>German</option><option>Italian</option><option>Korean</option><option>Japanese</option><option>Yoruba</option><option>Swahili</option><option>Hausa</option></select><button type="button" data-em-ai-action="translate">Translate</button><button type="button" data-em-ai-action="explain">Explain with AI</button><button type="button" data-em-ai-action="suggest">Suggest a reply</button><button type="button" data-em-ai-action="rewrite">Rewrite</button></div></details><div class="em-ai-result" hidden aria-live="polite"></div></div></div>`}
               <div class="message-time">${safe(stamp)}</div>
             </div>
           </div>`;
@@ -3132,6 +3147,54 @@ document.getElementById("messageInbox")?.addEventListener("submit",async event=>
       submit.disabled=false;
       submit.textContent="Send reply";
     }
+  }
+});
+
+
+document.getElementById("messageInbox")?.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-em-ai-action]");
+  if(!button)return;
+  const messageLine=button.closest(".message-line");
+  const original=messageLine?.querySelector(".em-text-message > p")?.textContent?.trim()||"";
+  const resultBox=messageLine?.querySelector(".em-ai-result");
+  const action=button.dataset.emAiAction;
+  if(!original||!resultBox)return;
+  if(!db||!user){resultBox.hidden=false;resultBox.textContent="Please sign in again to use AI tools.";return;}
+  const language=messageLine.querySelector(".em-ai-language")?.value||"English";
+  const consent=window.confirm("This sends only the selected message text to OpenAI for this action. Voice notes and attachments are not sent. Continue?");
+  if(!consent)return;
+  const menu=button.closest(".em-message-ai-menu");
+  const controls=[...(menu?.querySelectorAll("button,select")||[])];
+  controls.forEach(control=>control.disabled=true);
+  resultBox.hidden=false;resultBox.textContent="Working...";
+  try{
+    const {data,error}=await db.auth.getSession();
+    if(error||!data?.session?.access_token)throw new Error("Your sign-in session expired. Please sign in again.");
+    const response=await fetch("/api/message-assist",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+data.session.access_token},
+      body:JSON.stringify({action,text:original,targetLanguage:language})
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(payload.error||"AI request failed. Please try again.");
+    const labels={translate:"Translation ("+language+")",explain:"Explanation",suggest:"Suggested reply",rewrite:"Rewritten message"};
+    const heading=document.createElement("b");heading.textContent=labels[action]||"AI result";
+    const content=document.createElement("div");content.textContent=payload.result||"No result returned.";
+    resultBox.replaceChildren(heading,content);
+    if(action==="suggest"||action==="rewrite"){
+      const useButton=document.createElement("button");useButton.type="button";useButton.textContent="Use in reply box";
+      useButton.addEventListener("click",()=>{
+        const form=messageLine.closest(".conversation")?.querySelector(".conversation-reply-form");
+        const input=form?.elements?.reply;
+        if(input){input.value=payload.result||"";input.focus();}
+      });
+      resultBox.appendChild(useButton);
+    }
+    const details=button.closest("details");if(details)details.open=false;
+  }catch(error){
+    resultBox.textContent=error?.message||"AI request failed. Please try again.";
+  }finally{
+    controls.forEach(control=>control.disabled=false);
   }
 });
 
