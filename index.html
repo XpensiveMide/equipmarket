@@ -3849,6 +3849,13 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     website:document.getElementById("profileWebsite").value.trim(),
     bio:document.getElementById("profileBio").value.trim()
   };
+  if(profile.website && !safeHttpUrl(profile.website)){
+    status.textContent="Enter a valid website address beginning with https:// or http://.";
+    document.getElementById("profileWebsite").focus();
+    delete form.dataset.saving;
+    if(saveButton)saveButton.disabled=false;
+    return;
+  }
   const privateProfile={
     user_id:activeUserId,
     phone:document.getElementById("profilePhone").value.trim(),
