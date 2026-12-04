@@ -1310,7 +1310,9 @@ let currentBuyerVerification = null;
 let currentSellerVerification=null;
 let currentSellerVerificationUserId=null;
 
+let sellerVerificationLoadGeneration=0;
 async function loadSellerVerification(){
+ const loadGeneration=++sellerVerificationLoadGeneration;
  const statusBox=document.getElementById("sellerVerificationStatus");
  const form=document.getElementById("sellerVerificationForm");
  const submit=document.getElementById("sellerVerificationSubmit");
@@ -1320,7 +1322,7 @@ async function loadSellerVerification(){
  statusBox.textContent="Checking your application...";
  const checkedUser=user.id;
  const {data,error}=await db.from("seller_verifications").select("id,business_name,seller_type,country,city,phone,website,document_path,document_name,status,admin_notes,created_at,reviewed_at").eq("seller_id",checkedUser).maybeSingle();
- if(user?.id!==checkedUser)return;
+ if(user?.id!==checkedUser||loadGeneration!==sellerVerificationLoadGeneration)return;
  if(error){statusBox.textContent="Could not load verification status: "+error.message;return}
  currentSellerVerification=data||null;
  currentSellerVerificationUserId=checkedUser;
@@ -1348,7 +1350,9 @@ async function loadSellerVerification(){
  }
 }
 
+let buyerVerificationLoadGeneration=0;
 async function loadBuyerVerification() {
+  const loadGeneration=++buyerVerificationLoadGeneration;
   const statusBox = document.getElementById("buyerVerificationStatus");
   const form = document.getElementById("buyerVerificationForm");
   const submit = document.getElementById("buyerVerificationSubmit");
@@ -1374,7 +1378,7 @@ async function loadBuyerVerification() {
     .limit(1)
     .maybeSingle();
 
-  if (user?.id !== checkedUser) return;
+  if (user?.id !== checkedUser||loadGeneration!==buyerVerificationLoadGeneration) return;
 
   if (error) {
     statusBox.textContent = "Could not load buyer verification status: " + error.message;
@@ -3673,18 +3677,20 @@ async function loadAccountVerification(){
 }
 
 
+let sellerProfileLoadGeneration=0;
 async function loadSellerProfile(){
+  const loadGeneration=++sellerProfileLoadGeneration;
   if(!db||!user)return;
   const activeUserId=user.id;
   await locationReady;
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
 
   const {data,error}=await db.from("profiles")
     .select("business_name,seller_type,country,state,city,website,bio")
     .eq("id",activeUserId)
     .maybeSingle();
 
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
   if(error){
     console.error("Profile loading error:",error.message);
     document.getElementById("profileStatus").textContent="Could not load your public profile: "+error.message;
@@ -3696,14 +3702,14 @@ async function loadSellerProfile(){
     .select("phone,postal_code,location_address")
     .eq("user_id",activeUserId)
     .maybeSingle();
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
   if(privateError)console.warn("Private profile details could not be loaded:",privateError.message);
 
   const profileData={...data,...(privateData||{})};
   document.getElementById("profileBusinessName").value=profileData.business_name||"";
   document.getElementById("profileSellerType").value=profileData.seller_type||"Individual";
   await setLocationValues("profile",profileData);
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
   document.getElementById("profilePhone").value=profileData.phone||"";
   document.getElementById("profileWebsite").value=profileData.website||"";
   document.getElementById("profileBio").value=profileData.bio||"";
@@ -3775,8 +3781,9 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
   }
 });
 
+let myListingsLoadGeneration=0;
 async function loadMine(){
-
+  const loadGeneration=++myListingsLoadGeneration;
   if(!db||!user){
     document.getElementById("myListings").textContent="Connect database and sign in.";
     return;
@@ -3786,7 +3793,7 @@ async function loadMine(){
     .select("id,title,status,price,currency,category,country,state,city,postal_code,location_address,description,image_urls")
     .eq("seller_id",activeUserId)
     .order("created_at",{ascending:false});
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==myListingsLoadGeneration)return;
 
   document.getElementById("myListings").innerHTML=
     error ? safe(error.message) :
