@@ -1,10 +1,10 @@
 export async function onRequestPost({ request, env }) {
   const noStore = { "Cache-Control": "no-store", "Content-Type": "application/json" };
-  const fail = (status, message) => new Response(JSON.stringify({ error: message }), { status, headers: noStore });
-
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
-    return fail(503, "TURN service is not configured.");
-  }
+  const fail = (status, message, extraHeaders = {}) =>
+    new Response(JSON.stringify({ error: message }), {
+      status,
+      headers: { ...noStore, ...extraHeaders }
+    });
 
   const authorization = request.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ")) {
@@ -19,6 +19,33 @@ export async function onRequestPost({ request, env }) {
       }
     });
     if (!authCheck.ok) return fail(401, "Your session is invalid or expired.");
+
+    if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+      return fail(503, "TURN service is not configured.");
+    }
+
+    const limitCheck = await fetch(
+      "https://ceddpmvwujfjsfxmakis.supabase.co/rest/v1/rpc/consume_turn_credential_request",
+      {
+        method: "POST",
+        headers: {
+          "Authorization": authorization,
+          "apikey": "sb_publishable_LoBKOyhhOIPxw834ZpqQSA_D8ffod6m",
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      }
+    );
+    if (!limitCheck.ok) {
+      return fail(503, "Calling connection service is temporarily unavailable.");
+    }
+
+    const allowed = await limitCheck.json();
+    if (allowed !== true) {
+      return fail(429, "Too many calling connection requests. Please try again in 10 minutes.", {
+        "Retry-After": "600"
+      });
+    }
 
     const turnResponse = await fetch(
       `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`,
