@@ -2130,6 +2130,11 @@ db.auth.onAuthStateChange((_e,s)=>{
       setTimeout(async()=>{
         if(authGeneration!==authStateChangeGeneration)return;
         if(accountChanged){
+          emCallStartGeneration++;
+          emCallStarting=false;
+          emCallAnswering.clear();
+          emLocationStartGeneration++;
+          emLocationStarting=false;
           await cleanupEquipCall();
           if(authGeneration!==authStateChangeGeneration)return;
           // Stop old-account voice capture and playback before any new account loads.
@@ -2151,7 +2156,10 @@ db.auth.onAuthStateChange((_e,s)=>{
           if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
           emLocationShareId=null;
           emLocationOwnerId=null;
-          if(emCommChannel){await db.removeChannel(emCommChannel);emCommChannel=null;}
+          const previousCommChannel=emCommChannel;
+          emCommChannel=null;
+          if(previousCommChannel){await db.removeChannel(previousCommChannel);}
+          if(authGeneration!==authStateChangeGeneration)return;
           currentSellerVerification=null;
           currentSellerVerificationUserId=null;
           currentBuyerVerification=null;
@@ -3072,8 +3080,10 @@ const EM_TURN_SERVERS=[];
 let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null,emLocationOwnerId=null;
 let emCallAnswering=new Set();
 let emCallStarting=false;
+let emCallStartGeneration=0;
 let emLocationLoadGeneration=0;
 let emLocationStarting=false;
+let emLocationStartGeneration=0;
 let emVoiceChunks=[];
 function getVoiceNoteUrl(path){
   if(!db||!path)return "";
@@ -3274,27 +3284,28 @@ async function startEquipCall(listingId,recipientId,callType){
   if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){alert("Calling is not supported in this browser.");return;}
   if(emCurrentCall||emCallStarting||emCallAnswering.size){alert("A call is already active or being connected. Please finish it first.");return;}
   emCallStarting=true;
+  const callGeneration=++emCallStartGeneration;
   const callerId=user.id;
-  let media=null,callRowId=null;
+  let media=null,callRowId=null,callState=null;
   try{
     media=await navigator.mediaDevices.getUserMedia({audio:true,video:callType==="video"});
-    if(user?.id!==callerId)throw new Error("Your account changed. Please start the call again.");
+    if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. Please start the call again.");
     const config=await rtcConfig();
-    if(user?.id!==callerId)throw new Error("Your account changed. Please start the call again.");
+    if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. Please start the call again.");
     const pc=new RTCPeerConnection(config);
     media.getTracks().forEach(t=>pc.addTrack(t,media));
-    const callState={pc,media,callId:null,role:"caller",userId:callerId,listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
+    callState={pc,media,callId:null,role:"caller",userId:callerId,listingId,recipientId,callType,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
     emCurrentCall=callState;
     setupCallMedia(callType);
     pc.ontrack=e=>{if(user?.id!==callerId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
     pc.onicecandidate=e=>{if(!e.candidate||user?.id!==callerId||emCurrentCall!==callState)return;const candidate=e.candidate.toJSON();if(callState.callId)sendEquipSignal("ice",candidate).catch(console.error);else callState.pendingIce.push(candidate)};
     pc.onconnectionstatechange=()=>{if(user?.id===callerId&&emCurrentCall===callState)setCallStatus("Call status: "+pc.connectionState)};
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
-    if(user?.id!==callerId)throw new Error("Your account changed. The call was stopped.");
+    if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. The call was stopped.");
     const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:callerId,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
     if(error)throw error;
     callRowId=row.id;
-    if(user?.id!==callerId){await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);throw new Error("Your account changed. The call was stopped.");}
+    if(user?.id!==callerId||callGeneration!==emCallStartGeneration){await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);throw new Error("Your account changed. The call was stopped.");}
     emCurrentCall.callId=row.id;
     callState.ringTimeout=setTimeout(async()=>{
       if(user?.id!==callerId||emCurrentCall!==callState||callState.callId!==row.id||callState.pc.connectionState==="connected")return;
@@ -3310,7 +3321,7 @@ async function startEquipCall(listingId,recipientId,callType){
       }
     },45000);
     await subscribeToEquipCall(row.id);
-    if(user?.id!==callerId)throw new Error("Your account changed. The call was stopped.");
+    if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. The call was stopped.");
     for(const candidate of callState.pendingIce.splice(0)){if(user?.id!==callerId||emCurrentCall!==callState)throw new Error("Your call session changed.");await sendEquipSignal("ice",candidate);}
     await syncEquipCallState(row.id);
     setCallStatus("Calling the other participant...");
@@ -3319,11 +3330,11 @@ async function startEquipCall(listingId,recipientId,callType){
       const {error:endError}=await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);
       if(endError)console.warn("Incomplete outgoing call could not be closed:",endError.message);
     }
-    if(emCurrentCall?.userId===callerId)await cleanupEquipCall();
+    if(callState&&emCurrentCall===callState)await cleanupEquipCall();
     else{media?.getTracks().forEach(t=>t.stop());}
-    alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));
+    if(callGeneration===emCallStartGeneration)alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));
   }finally{
-    emCallStarting=false;
+    if(callGeneration===emCallStartGeneration)emCallStarting=false;
   }
 }
 function setupCallMedia(callType){
@@ -3520,14 +3531,15 @@ async function startEquipLiveLocation(button,listingId,recipientId){
   if(emLocationStarting){return;}
   if(!confirm("Share your live location with this buyer or seller? They will see updates until you stop sharing or the share expires."))return;
   emLocationStarting=true;
+  const locationGeneration=++emLocationStartGeneration;
   const ownerId=user.id;
   button.disabled=true;
   try{
     const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
-    if(user?.id!==ownerId)throw new Error("Your account changed. Please start sharing again.");
+    if(user?.id!==ownerId||locationGeneration!==emLocationStartGeneration)throw new Error("Your account changed. Please start sharing again.");
     const {data:share,error}=await db.from("location_shares").upsert({listing_id:listingId,owner_id:ownerId,recipient_id:recipientId,latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()},{onConflict:"listing_id,owner_id,recipient_id"}).select("id").single();
     if(error)throw error;
-    if(user?.id!==ownerId){
+    if(user?.id!==ownerId||locationGeneration!==emLocationStartGeneration){
       await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",share.id).eq("owner_id",ownerId);
       throw new Error("Your account changed. The location share was stopped.");
     }
@@ -3540,8 +3552,8 @@ async function startEquipLiveLocation(button,listingId,recipientId){
       if(updateError)console.warn("Location update failed",updateError.message);
     },e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
     button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-share-owner-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
-  }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
-  finally{button.disabled=false;emLocationStarting=false;}
+  }catch(err){if(locationGeneration===emLocationStartGeneration)alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
+  finally{if(locationGeneration===emLocationStartGeneration){button.disabled=false;emLocationStarting=false;}}
 }
 async function stopEquipLiveLocation(){
   const shareId=emLocationShareId;
