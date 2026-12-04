@@ -597,10 +597,14 @@ footer{background:var(--navy);color:#dce8f3;text-align:center;padding:28px;margi
 .qm-store-cover p{position:relative;z-index:1;color:#d7d4cd;margin:0;font-size:14px;letter-spacing:.2px}
 .qm-store-content{padding:0 clamp(17px,4vw,42px) 32px}
 .qm-store-identity{display:flex;align-items:center;gap:17px;margin-top:-35px;position:relative;z-index:2;flex-wrap:wrap}
-.qm-store-avatar{width:82px;height:82px;flex:0 0 82px;border-radius:18px;
+.qm-store-avatar{width:82px;height:82px;flex:0 0 82px;border-radius:18px;overflow:hidden;
   display:flex;align-items:center;justify-content:center;border:4px solid #fff;
   background:linear-gradient(145deg,#dfc58e,#b18b4e);color:#17191b;
   font-size:25px;font-weight:900;letter-spacing:1px;box-shadow:0 5px 18px #0002}
+.qm-store-avatar img,.profile-photo-preview img{width:100%;height:100%;object-fit:cover}
+.profile-photo-editor{display:flex;align-items:center;gap:14px;margin:8px 0 18px;flex-wrap:wrap}
+.profile-photo-preview{width:76px;height:76px;border-radius:16px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(145deg,#dfc58e,#b18b4e);color:#17191b;font-weight:800;font-size:22px}
+.profile-photo-editor input{max-width:100%;margin-bottom:8px}
 .qm-store-identity-copy{padding-top:35px;min-width:0;flex:1}
 .qm-store-identity-copy h3{font-size:24px;color:#191c20;margin:0 0 5px;overflow-wrap:anywhere}
 .qm-store-subtitle{color:#72777e;font-size:13px;margin:0}
@@ -897,6 +901,8 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <div class="em-dashboard-panel" id="dashboard-store">
   <div class="box">
 <form id="sellerProfileForm">
+<label for="profilePhoto">Business logo / profile photo (JPG, PNG or WebP; max 2 MB)</label>
+<div class="profile-photo-editor"><div id="profilePhotoPreview" class="profile-photo-preview" aria-label="Profile photo preview">EM</div><div><input id="profilePhoto" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"><button type="button" class="secondary" id="removeProfilePhoto">Remove photo</button></div></div>
 <label>Business name</label>
 <input id="profileBusinessName" placeholder="Your business name">
 <label>Seller type</label>
@@ -2575,7 +2581,7 @@ async function viewSellerProfile(sellerId){
   profileSection.scrollIntoView({behavior:"smooth"});
 
   const {data:profile,error:profileError}=await db.from("profiles")
-    .select("business_name,seller_type,country,state,city,website,bio")
+    .select("business_name,seller_type,country,state,city,website,bio,avatar_url")
     .eq("id",sellerId)
     .maybeSingle();
 
@@ -2616,6 +2622,10 @@ async function viewSellerProfile(sellerId){
     : "Independent Equipment Seller";
   const initials=String(sellerName).trim().split(/\s+/).filter(Boolean)
     .slice(0,2).map(part=>part.charAt(0).toUpperCase()).join("")||"IS";
+  const avatarUrl=safeHttpUrl(publicProfile.avatar_url);
+  const avatarMarkup=avatarUrl
+    ? `<img src="${safe(avatarUrl)}" alt="${safe(sellerName)} profile photo" loading="lazy" onerror="this.remove();this.parentElement.textContent='${safe(initials)}'">`
+    : safe(initials);
   const activeListings=listings||[];
   const categories=[...new Set(activeListings.map(item=>item.category).filter(Boolean))];
   const websiteUrl=safeHttpUrl(publicProfile.website);
@@ -2709,7 +2719,7 @@ async function viewSellerProfile(sellerId){
 
         <div class="qm-store-content">
           <div class="qm-store-identity">
-            <div class="qm-store-avatar" aria-label="Seller initials">${safe(initials)}</div>
+            <div class="qm-store-avatar" aria-label="Seller profile photo">${avatarMarkup}</div>
             <div class="qm-store-identity-copy">
               <h3>${safe(sellerName)}</h3>
               ${verifiedMarkup}
@@ -3818,7 +3828,7 @@ async function loadSellerProfile(){
   if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
 
   const {data,error}=await db.from("profiles")
-    .select("business_name,seller_type,country,state,city,website,bio")
+    .select("business_name,seller_type,country,state,city,website,bio,avatar_url")
     .eq("id",activeUserId)
     .maybeSingle();
 
@@ -3845,7 +3855,27 @@ async function loadSellerProfile(){
   document.getElementById("profilePhone").value=profileData.phone||"";
   document.getElementById("profileWebsite").value=profileData.website||"";
   document.getElementById("profileBio").value=profileData.bio||"";
+  const photoPreview=document.getElementById("profilePhotoPreview");
+  const photoUrl=safeHttpUrl(profileData.avatar_url);
+  if(photoPreview)photoPreview.innerHTML=photoUrl? `<img src="${safe(photoUrl)}" alt="Current business profile photo">`:"EM";
+  const photoInput=document.getElementById("profilePhoto");
+  if(photoInput){photoInput.value="";photoInput.dataset.remove="false";}
 }
+
+const profilePhotoInput=document.getElementById("profilePhoto");
+const profilePhotoPreview=document.getElementById("profilePhotoPreview");
+profilePhotoInput?.addEventListener("change",()=>{
+  const file=profilePhotoInput.files?.[0];if(!file)return;
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>2*1024*1024){profilePhotoInput.value="";alert("Choose a JPG, PNG or WebP image no larger than 2 MB.");return;}
+  profilePhotoInput.dataset.remove="false";
+  const previewUrl=URL.createObjectURL(file);profilePhotoPreview.innerHTML="";
+  const image=document.createElement("img");image.alt="Selected business profile photo preview";image.src=previewUrl;
+  image.onload=()=>URL.revokeObjectURL(previewUrl);profilePhotoPreview.appendChild(image);
+});
+document.getElementById("removeProfilePhoto")?.addEventListener("click",()=>{
+  if(profilePhotoInput){profilePhotoInput.value="";profilePhotoInput.dataset.remove="true";}
+  if(profilePhotoPreview)profilePhotoPreview.textContent="EM";
+});
 
 document.getElementById("sellerProfileForm").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -3871,6 +3901,11 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     website:document.getElementById("profileWebsite").value.trim(),
     bio:document.getElementById("profileBio").value.trim()
   };
+  const selectedPhoto=profilePhotoInput?.files?.[0]||null;
+  const removePhoto=profilePhotoInput?.dataset.remove==="true";
+  if(selectedPhoto&&(!["image/jpeg","image/png","image/webp"].includes(selectedPhoto.type)||selectedPhoto.size>2*1024*1024)){
+    status.textContent="Choose a JPG, PNG or WebP image no larger than 2 MB.";delete form.dataset.saving;if(saveButton)saveButton.disabled=false;return;
+  }
   const status=document.getElementById("profileStatus");
   if(profile.website && !safeHttpUrl(profile.website)){
     status.textContent="Enter a valid website address beginning with https:// or http://.";
@@ -3887,7 +3922,25 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
 
   status.textContent="Saving profile...";
   let publicProfileSaved=false;
+  let uploadedAvatarPath=null;
+  let oldAvatarPath=null;
   try{
+    const {data:oldProfile,error:oldProfileError}=await db.from("profiles").select("avatar_url").eq("id",activeUserId).maybeSingle();
+    if(user?.id!==activeUserId)return;
+    if(oldProfileError)throw oldProfileError;
+    const oldAvatarUrl=String(oldProfile?.avatar_url||"");
+    const oldAvatarPrefix=SUPABASE_URL+"/storage/v1/object/public/profile-photos/";
+    if(oldAvatarUrl.startsWith(oldAvatarPrefix)){
+      try{const oldPath=decodeURIComponent(oldAvatarUrl.slice(oldAvatarPrefix.length).split("?")[0]);if(oldPath.startsWith(activeUserId+"/"))oldAvatarPath=oldPath;}catch(error){}
+    }
+    if(selectedPhoto){
+      const extension=selectedPhoto.type==="image/png"?"png":selectedPhoto.type==="image/webp"?"webp":"jpg";
+      uploadedAvatarPath=activeUserId+"/"+crypto.randomUUID()+"."+extension;
+      const {error:uploadError}=await db.storage.from("profile-photos").upload(uploadedAvatarPath,selectedPhoto,{contentType:selectedPhoto.type,upsert:false});
+      if(user?.id!==activeUserId)throw new Error("Account changed during photo upload. Please sign in again.");
+      if(uploadError)throw uploadError;
+      profile.avatar_url=db.storage.from("profile-photos").getPublicUrl(uploadedAvatarPath).data.publicUrl;
+    }else if(removePhoto){profile.avatar_url=null;}
     const {data:updatedProfile,error}=await db.from("profiles")
       .update(profile)
       .eq("id",activeUserId)
@@ -3900,6 +3953,12 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
       return;
     }
     publicProfileSaved=true;
+    if(oldAvatarPath&&(selectedPhoto||removePhoto)){
+      const {error:deleteError}=await db.storage.from("profile-photos").remove([oldAvatarPath]);
+      if(deleteError)console.warn("Previous profile photo could not be removed:",deleteError.message);
+    }
+    if(profilePhotoPreview){const url=safeHttpUrl(profile.avatar_url);profilePhotoPreview.innerHTML=url? `<img src="${safe(url)}" alt="Current business profile photo">`:"EM";}
+    if(profilePhotoInput){profilePhotoInput.value="";profilePhotoInput.dataset.remove="false";}
 
     const {data:existingPrivate,error:existingPrivateError}=await db.from("seller_profile_private")
       .select("postal_code,location_address")
@@ -3919,6 +3978,10 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     if(privateError)throw privateError;
     status.textContent="Your seller profile and private contact details have been saved successfully.";
   }catch(error){
+    if(uploadedAvatarPath&&user?.id===activeUserId){
+      const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);
+      if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);
+    }
     if(user?.id===activeUserId){
       status.textContent=publicProfileSaved
         ? "Your public seller profile was saved, but private contact details could not be saved: "+(error?.message||"Please try again.")
