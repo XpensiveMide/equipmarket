@@ -3998,8 +3998,15 @@ const listingData = {
     form.closest(".box").querySelector("h3").textContent = "Create a listing";
     form.querySelector('button[type="submit"]').textContent = "Publish listing";
 
-    await loadMine();
-    await loadListings();
+    try {
+      await Promise.all([loadMine(), loadListings()]);
+    } catch (refreshError) {
+      console.error("Listing saved, but dashboard refresh failed:", refreshError);
+      alert(isEditing
+        ? "Your listing was updated successfully, but the dashboard could not refresh. Please reload the page to see the changes."
+        : "Your listing was published successfully, but the dashboard could not refresh. Please reload the page to see it.");
+      return;
+    }
 
     alert(isEditing
       ? "Your listing has been updated successfully."
@@ -4141,13 +4148,14 @@ async function removeListing(id) {
       return;
     }
 
-    alert("Your equipment listing was deleted successfully.");
-
     if(user?.id!==listingOwnerId)return;
-    await Promise.all([
-      loadMine(),
-      loadListings()
-    ]);
+    try {
+      await Promise.all([loadMine(), loadListings()]);
+      alert("Your equipment listing was deleted successfully.");
+    } catch (refreshError) {
+      console.error("Listing deleted, but dashboard refresh failed:", refreshError);
+      alert("Your listing was deleted successfully, but the dashboard could not refresh. Please reload the page.");
+    }
 
   } catch (error) {
     console.error("Unexpected deletion error:", error);
