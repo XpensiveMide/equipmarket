@@ -2158,6 +2158,7 @@ db.auth.onAuthStateChange((_e,s)=>{
           syncListingPriceRequirement();
           emCallStartGeneration++;
           emCallAnswerGeneration++;
+          emIncomingCallsLoadGeneration++;
           emCallStarting=false;
           emCallAnswering.clear();
           emLocationStartGeneration++;
@@ -3109,6 +3110,7 @@ let emCallAnswering=new Set();
 let emCallStarting=false;
 let emCallStartGeneration=0;
 let emCallAnswerGeneration=0;
+let emIncomingCallsLoadGeneration=0;
 let emLocationLoadGeneration=0;
 let emLocationStarting=false;
 let emLocationStartGeneration=0;
@@ -3461,10 +3463,11 @@ async function syncExistingEquipSignals(callId){
   }
 }
 async function loadIncomingEquipCalls(){
+  const loadGeneration=++emIncomingCallsLoadGeneration;
   if(!db||!user)return;
   const activeUserId=user.id;
   const {data,error}=await db.from("call_sessions").select("id,listing_id,caller_id,call_type,created_at").eq("callee_id",activeUserId).eq("status","ringing").order("created_at",{ascending:false}).limit(5);
-  if(user?.id!==activeUserId)return;
+  if(user?.id!==activeUserId||loadGeneration!==emIncomingCallsLoadGeneration)return;
   if(error){console.warn("Incoming calls unavailable:",error.message);return;}
   const box=document.getElementById("messageInbox");if(!box)return;
   box.querySelectorAll(".incoming-call").forEach(x=>x.remove());
