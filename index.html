@@ -1950,24 +1950,39 @@ document.getElementById("authForm").addEventListener("submit",async e=>{
   e.preventDefault();
 
   if(!db){
-    alert("Database not connected yet. Follow SETUP.md to connect a free Supabase project.");
+    document.getElementById("authMsg").textContent="Database is not connected. Please try again later.";
     return;
   }
 
-  let f=Object.fromEntries(new FormData(e.target));
+  const submit=document.getElementById("authSubmit");
+  if(submit.disabled)return;
+  const isSignup=signup;
+  const formValues=Object.fromEntries(new FormData(e.target));
+  const status=document.getElementById("authMsg");
+  submit.disabled=true;
+  status.textContent=isSignup?"Creating your account...":"Signing in...";
 
-  let r=signup
-    ? await db.auth.signUp({email:f.email,password:f.password})
-    : await db.auth.signInWithPassword({email:f.email,password:f.password});
+  try{
+    const result=isSignup
+      ? await db.auth.signUp({email:formValues.email,password:formValues.password})
+      : await db.auth.signInWithPassword({email:formValues.email,password:formValues.password});
 
-  document.getElementById("authMsg").textContent=
-    r.error?r.error.message:(signup
+    if(result.error)throw result.error;
+
+    status.textContent=isSignup
       ?"Check your email to confirm your account."
-      :"Signed in.");
+      :"Signed in.";
 
-  if(!r.error&&!signup){
-    closeAuth();
-    setTimeout(checkAdminAccess,0);
+    if(!isSignup){
+      closeAuth();
+      setTimeout(checkAdminAccess,0);
+    }
+  }catch(error){
+    console.error("Authentication request failed:",error?.message||error);
+    status.textContent=error?.message||"We could not complete your request. Please check your connection and try again.";
+  }finally{
+    submit.disabled=false;
+    submit.textContent=signup?"Register":"Sign in";
   }
 });
 
