@@ -3666,6 +3666,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
 
   const status=document.getElementById("profileStatus");
   status.textContent="Saving profile...";
+  let publicProfileSaved=false;
   try{
     const {data:updatedProfile,error}=await db.from("profiles")
       .update(profile)
@@ -3678,6 +3679,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
       status.textContent="Your profile record was not found. Please sign out and sign in again, then try once more.";
       return;
     }
+    publicProfileSaved=true;
 
     const {error:privateError}=await db.from("seller_profile_private")
       .upsert(privateProfile,{onConflict:"user_id"});
@@ -3685,7 +3687,11 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     if(privateError)throw privateError;
     status.textContent="Your seller profile and private contact details have been saved successfully.";
   }catch(error){
-    if(user?.id===activeUserId)status.textContent="Could not save your complete profile: "+(error?.message||"Please try again.");
+    if(user?.id===activeUserId){
+      status.textContent=publicProfileSaved
+        ? "Your public seller profile was saved, but private contact details could not be saved: "+(error?.message||"Please try again.")
+        : "Could not save your seller profile: "+(error?.message||"Please try again.");
+    }
   }
 });
 
