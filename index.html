@@ -3005,6 +3005,7 @@ const EM_RTC_CONFIG={iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stu
 // credentials in the Supabase Edge Function / secret store if server-side signaling is added.
 const EM_TURN_SERVERS=[];
 let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null,emLocationOwnerId=null;
+let emCallAnswering=new Set();
 let emLocationLoadGeneration=0;
 let emVoiceChunks=[];
 function getVoiceNoteUrl(path){
@@ -3363,6 +3364,8 @@ async function loadIncomingEquipCalls(){
 async function answerEquipCall(callId){
   if(!db||!user){alert("Please sign in before answering.");return;}
   const calleeId=user.id;
+  if(emCurrentCall||emCallAnswering.has(callId)){alert("A call is already active or being answered. Please finish it first.");return;}
+  emCallAnswering.add(callId);
   let media=null,pc=null,callAccepted=false;
   try{
     const {data:row,error}=await db.from("call_sessions").select("*").eq("id",callId).single();if(error)throw error;
@@ -3382,7 +3385,9 @@ async function answerEquipCall(callId){
     if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
     if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
-    const {error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId).eq("callee_id",calleeId);if(updateError)throw updateError;
+    const {data:acceptedRow,error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId).eq("callee_id",calleeId).eq("status","ringing").select("id").maybeSingle();
+    if(updateError)throw updateError;
+    if(!acceptedRow)throw new Error("This call was already answered, declined, or ended.");
     callAccepted=true;
     if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     await subscribeToEquipCall(callId);await loadIncomingEquipCalls();
@@ -3394,6 +3399,8 @@ async function answerEquipCall(callId){
     if(emCurrentCall?.userId===calleeId)await cleanupEquipCall();
     else{pc?.close();media?.getTracks().forEach(t=>t.stop());}
     alert("Could not answer call: "+(err?.message||"Please try again."));
+  }finally{
+    emCallAnswering.delete(callId);
   }
 }
 async function declineEquipCall(callId){
