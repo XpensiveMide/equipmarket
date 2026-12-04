@@ -2280,7 +2280,7 @@ async function loadListings(){
   }
 
   let query=db.from("listings")
-  .select("id,title,category,price,currency,country,state,city,postal_code,description,status,created_at,seller_id,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+  .select("id,title,category,price,currency,country,state,city,description,status,created_at,seller_id,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("status","active")
     .order("created_at",{ascending:false})
     .limit(60);
@@ -2504,7 +2504,7 @@ async function viewSellerProfile(sellerId){
   const publicProfile=profile||{};
 
   const {data:listings,error:listingsError}=await db.from("listings")
-    .select("id,seller_id,title,category,price,currency,country,state,city,postal_code,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+    .select("id,seller_id,title,category,price,currency,country,state,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("seller_id",sellerId)
     .eq("status","active")
     .order("created_at",{ascending:false});
@@ -3856,7 +3856,7 @@ async function loadMine(){
   }
   const activeUserId=user.id;
   const {data,error}=await db.from("listings")
-    .select("id,title,status,price,currency,category,country,state,city,postal_code,location_address,description,image_urls")
+    .select("id,title,status,price,currency,category,country,state,city,description,image_urls")
     .eq("seller_id",activeUserId)
     .order("created_at",{ascending:false});
   if(user?.id!==activeUserId||loadGeneration!==myListingsLoadGeneration)return;
@@ -4200,8 +4200,6 @@ const listingData = {
   country: f.country,
   state: getLocationStateValue("listing") || null,
   city: f.city,
-  postal_code: f.postal_code || null,
-  location_address: f.location_address || null,
   description: f.description,
 
   available_for_sale: offerType === "sale" || offerType === "both",
@@ -4227,14 +4225,32 @@ const listingData = {
       if(user?.id!==listingOwnerId)throw new Error("Your account changed while saving. Please check your listings before retrying.");
       if (error) throw error;
       if (!updatedListing) throw new Error("This listing could not be updated. It may have been removed or may no longer belong to your account.");
+      listingSaved = true;
     } else {
       // The database assigns seller_id from the authenticated session.
       // status, id, and created_at are supplied by database defaults.
-      const { error } = await db.from("listings").insert({...listingData,seller_id:listingOwnerId});
+      const {data:createdListing,error}=await db.from("listings")
+        .insert({...listingData,seller_id:listingOwnerId})
+        .select("id")
+        .single();
 
       if(user?.id!==listingOwnerId)throw new Error("Your account changed while publishing. Please check your listings before retrying.");
       if (error) throw error;
+      if(!createdListing?.id)throw new Error("The new listing could not be confirmed.");
+      listingSaved = true;
+      editingListingId = createdListing.id;
     }
+
+    const savedListingId=isEditing?listingIdBeingEdited:editingListingId;
+    const {error:privateLocationError}=await db.from("listing_private_locations").upsert({
+      listing_id:savedListingId,
+      owner_id:listingOwnerId,
+      postal_code:f.postal_code||null,
+      location_address:f.location_address||null,
+      updated_at:new Date().toISOString()
+    },{onConflict:"listing_id"});
+    if(user?.id!==listingOwnerId)throw new Error("Your account changed while saving private location details.");
+    if(privateLocationError)throw new Error(privateLocationError.message);
 
     listingSaved = true;
     if(user?.id!==listingOwnerId)throw new Error("Your account changed. Please sign in again.");
@@ -4266,7 +4282,9 @@ const listingData = {
       await db.storage.from("listing-images").remove(uploadedPaths);
     }
 
-    if(user?.id===listingOwnerId)alert("Could not save listing: " + error.message);
+    if(user?.id===listingOwnerId)alert(listingSaved
+      ? "Your listing was saved, but its private postal code or yard address could not be saved: "+(error?.message||"Please edit the listing and try again.")
+      : "Could not save listing: "+(error?.message||"Please try again."));
   } finally {
     delete form.dataset.saving;
     if (submitButton) {
@@ -4291,7 +4309,7 @@ async function editListing(id) {
 
   const listingOwnerId=user.id;
   const { data, error } = await db.from("listings")
-    .select("id,title,category,price,currency,country,state,city,postal_code,location_address,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+    .select("id,title,category,price,currency,country,state,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("id", id)
     .eq("seller_id", listingOwnerId)
     .single();
@@ -4299,6 +4317,17 @@ async function editListing(id) {
   if(user?.id!==listingOwnerId)return;
   if (error) {
     alert("Could not open listing: " + error.message);
+    return;
+  }
+
+  const {data:privateLocation,error:privateLocationError}=await db
+    .from("listing_private_locations")
+    .select("postal_code,location_address")
+    .eq("listing_id",id)
+    .maybeSingle();
+  if(user?.id!==listingOwnerId)return;
+  if(privateLocationError){
+    alert("Could not load this listing's private location details: "+privateLocationError.message);
     return;
   }
 
@@ -4321,6 +4350,8 @@ async function editListing(id) {
   form.elements.namedItem("currency").value = data.currency || "USD";
   await setLocationValues("listing",data);
   if(user?.id!==listingOwnerId)return;
+  form.elements.namedItem("postal_code").value = privateLocation?.postal_code || "";
+  form.elements.namedItem("location_address").value = privateLocation?.location_address || "";
   form.elements.namedItem("description").value = data.description || "";
 
   form.elements.namedItem("offer_type").value =
