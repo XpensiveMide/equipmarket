@@ -2123,6 +2123,8 @@ function init(){
     let authStateChangeGeneration=0;
 db.auth.onAuthStateChange((_e,s)=>{
       const authGeneration=++authStateChangeGeneration;
+      // Invalidate admin checks started under the previous auth event immediately.
+      adminAccessCheckGeneration++;
       const previousUser=user;
       const nextUser=s?.user||null;
       const accountChanged=previousUser?.id!==nextUser?.id;
