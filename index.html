@@ -3969,13 +3969,16 @@ const listingData = {
 
     if(user?.id!==listingOwnerId)throw new Error("Your account changed. The listing was not saved.");
     if (isEditing) {
-      const { error } = await db.from("listings")
+      const { data: updatedListing, error } = await db.from("listings")
         .update(listingData)
         .eq("id", editingListingId)
-        .eq("seller_id", listingOwnerId);
+        .eq("seller_id", listingOwnerId)
+        .select("id")
+        .maybeSingle();
 
       if(user?.id!==listingOwnerId)throw new Error("Your account changed while saving. Please check your listings before retrying.");
       if (error) throw error;
+      if (!updatedListing) throw new Error("This listing could not be updated. It may have been removed or may no longer belong to your account.");
     } else {
       // The database assigns seller_id from the authenticated session.
       // status, id, and created_at are supplied by database defaults.
