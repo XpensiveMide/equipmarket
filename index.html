@@ -1419,6 +1419,7 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
  e.preventDefault();
  const msg=document.getElementById("sellerVerificationMsg");
  const submit=document.getElementById("sellerVerificationSubmit");
+ if(submit.disabled)return;
  if(!db||!user){msg.textContent="Please sign in before submitting.";return}
  const applicantId=user.id;
  const existingApplication=currentSellerVerificationUserId===applicantId?currentSellerVerification:null;
@@ -1507,6 +1508,7 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
 
   const msg = document.getElementById("buyerVerificationMsg");
   const submit = document.getElementById("buyerVerificationSubmit");
+  if (submit.disabled) return;
 
   if (!db || !user) {
     msg.textContent = "Please sign in before submitting.";
@@ -3787,7 +3789,14 @@ async function loadSellerProfile(){
 
 document.getElementById("sellerProfileForm").addEventListener("submit",async e=>{
   e.preventDefault();
+  const form=e.target;
+  if(form.dataset.saving==="true")return;
+  const saveButton=form.querySelector('button[type="submit"]');
+  form.dataset.saving="true";
+  if(saveButton)saveButton.disabled=true;
   if(!db||!user){
+    delete form.dataset.saving;
+    if(saveButton)saveButton.disabled=false;
     alert("Please sign in first.");
     return;
   }
@@ -3848,6 +3857,10 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
         ? "Your public seller profile was saved, but private contact details could not be saved: "+(error?.message||"Please try again.")
         : "Could not save your seller profile: "+(error?.message||"Please try again.");
     }
+  }
+  }finally{
+    delete form.dataset.saving;
+    if(saveButton)saveButton.disabled=false;
   }
 });
 
