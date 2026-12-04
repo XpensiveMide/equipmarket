@@ -2134,6 +2134,16 @@ db.auth.onAuthStateChange((_e,s)=>{
       setTimeout(async()=>{
         if(authGeneration!==authStateChangeGeneration)return;
         if(accountChanged){
+          // Remove the previous account's private dashboard content immediately,
+          // before any asynchronous call or channel cleanup can delay the new session.
+          ["messageInbox","myListings","accountVerificationStatus","sellerVerificationStatus","buyerVerificationStatus","profileStatus","dashboardAccountEmail"].forEach(id=>{
+            const panel=document.getElementById(id);
+            if(panel)panel.replaceChildren();
+          });
+          document.querySelectorAll(".conversation .location-share-recipient-status,.incoming-call").forEach(node=>node.remove());
+          currentSellerVerification=null;
+          currentSellerVerificationUserId=null;
+          currentBuyerVerification=null;
           emCallStartGeneration++;
           emCallAnswerGeneration++;
           emCallStarting=false;
