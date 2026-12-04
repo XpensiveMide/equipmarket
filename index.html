@@ -3862,6 +3862,16 @@ document.getElementById("newListing").addEventListener("submit", async e => {
   const form = e.target;
   const listingOwnerId = user.id;
   const f = Object.fromEntries(new FormData(form));
+  f.title = String(f.title || "").trim();
+  f.description = String(f.description || "").trim();
+  f.country = String(f.country || "").trim();
+  f.city = String(f.city || "").trim();
+
+  if (!f.title || !f.description || !f.country || !f.city) {
+    alert("Enter the equipment name, description, country and city before publishing.");
+    return;
+  }
+
   const files = Array.from(
     document.getElementById("listingPhotos").files || []
   );
