@@ -1528,6 +1528,7 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
   msg.textContent = "Submitting your application...";
 
   let uploadedPath = null;
+  let databaseSaved = false;
 
   try {
     const { data: existing, error: checkError } = await db
@@ -1571,17 +1572,23 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
       });
 
     if (insertError) throw insertError;
+    databaseSaved = true;
     if (user?.id !== applicantId) return;
 
     msg.textContent = "Your buyer verification application was submitted successfully.";
     e.target.reset();
 
     if (typeof loadBuyerVerification === "function") {
-      await loadBuyerVerification();
+      try {
+        await loadBuyerVerification();
+      } catch (refreshError) {
+        console.error("Buyer verification was saved, but status refresh failed:", refreshError);
+        msg.textContent = "Your buyer verification application was submitted successfully, but its status could not refresh. Please reload the page.";
+      }
     }
 
   } catch (err) {
-    if (uploadedPath && user?.id === applicantId) {
+    if (uploadedPath && !databaseSaved && user?.id === applicantId) {
       const {error: cleanupError} = await db.storage.from(BUYER_VERIFICATION_BUCKET).remove([uploadedPath]);
       if (cleanupError) console.warn("Could not clean up an unused buyer verification upload:", cleanupError.message);
     }
