@@ -2302,7 +2302,7 @@ db.auth.onAuthStateChange((event,s)=>{
           loadMine();
           loadMessages();
         }
-        if(_e==="INITIAL_SESSION")loadListings();
+        if(event==="INITIAL_SESSION")loadListings();
       },0);
     });
 
