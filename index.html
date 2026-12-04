@@ -2116,7 +2116,9 @@ function init(){
   if(configured()){
     db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-    db.auth.onAuthStateChange((_e,s)=>{
+    let authStateChangeGeneration=0;
+db.auth.onAuthStateChange((_e,s)=>{
+      const authGeneration=++authStateChangeGeneration;
       const previousUser=user;
       const nextUser=s?.user||null;
       const accountChanged=previousUser?.id!==nextUser?.id;
@@ -2126,8 +2128,10 @@ function init(){
       // Supabase advises against making Supabase calls inside this callback.
       // Finish old-account cleanup before creating the new account's channels.
       setTimeout(async()=>{
+        if(authGeneration!==authStateChangeGeneration)return;
         if(accountChanged){
           await cleanupEquipCall();
+          if(authGeneration!==authStateChangeGeneration)return;
           // Stop old-account voice capture and playback before any new account loads.
           if(emRecorder){
             const oldRecorder=emRecorder;
@@ -3487,7 +3491,26 @@ async function endEquipCall(){
   if(error)console.warn("Could not end call:",error.message);
   await cleanupEquipCall();
 }
-async function cleanupEquipCall(){if(emCallChannel){await db.removeChannel(emCallChannel);emCallChannel=null;}if(emCurrentCall){if(emCurrentCall.ringTimeout)clearTimeout(emCurrentCall.ringTimeout);emCurrentCall.pc?.close();emCurrentCall.media?.getTracks().forEach(t=>t.stop());}emCurrentCall=null;document.getElementById("emCallOverlay")?.classList.remove("open");document.getElementById("emLocalVideo").srcObject=null;document.getElementById("emRemoteVideo").srcObject=null;}
+async function cleanupEquipCall(){
+ const channel=emCallChannel;
+ const activeCall=emCurrentCall;
+ // Detach the old call synchronously so a new account/call cannot be cleared
+ // when removal of the previous Realtime channel finishes asynchronously.
+ emCallChannel=null;
+ emCurrentCall=null;
+ if(activeCall){
+  if(activeCall.ringTimeout)clearTimeout(activeCall.ringTimeout);
+  activeCall.pc?.close();
+  activeCall.media?.getTracks().forEach(track=>track.stop());
+ }
+ document.getElementById("emCallOverlay")?.classList.remove("open");
+ document.getElementById("emLocalVideo").srcObject=null;
+ document.getElementById("emRemoteVideo").srcObject=null;
+ if(channel&&db){
+  try{await db.removeChannel(channel);}
+  catch(error){console.warn("Could not remove previous call channel:",error?.message||error);}
+ }
+}
 function toggleCallMute(){const tracks=emCurrentCall?.media?.getAudioTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emMuteButton").textContent=tracks.some(t=>!t.enabled)?"Unmute microphone":"Mute microphone";}
 function toggleCallCamera(){const tracks=emCurrentCall?.media?.getVideoTracks()||[];tracks.forEach(t=>t.enabled=!t.enabled);document.getElementById("emCameraButton").textContent=tracks.some(t=>!t.enabled)?"Turn camera on":"Turn camera off";}
 async function startEquipLiveLocation(button,listingId,recipientId){
