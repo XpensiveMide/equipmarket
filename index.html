@@ -1456,11 +1456,19 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
   if(user?.id!==applicantId)throw new Error("Your account changed. Please sign in again before submitting.");
   let result;
   if(existingApplication){
-   result=await db.from("seller_verifications").update(payload).eq("seller_id",applicantId);
+   result=await db.from("seller_verifications")
+    .update(payload)
+    .eq("seller_id",applicantId)
+    .select("id")
+    .maybeSingle();
+   if(result.error)throw result.error;
+   if(!result.data)throw new Error("Your verification application could not be updated. Please reload the page and try again.");
   }else{
-   result=await db.from("seller_verifications").insert({...payload,seller_id:applicantId});
+   result=await db.from("seller_verifications")
+    .insert({...payload,seller_id:applicantId});
+   if(result.error)throw result.error;
   }
-  if(result.error)throw result.error;
+  if(user?.id!==applicantId)throw new Error("Your account changed while saving. Please sign in again.");
   databaseSaved=true;
   if(newlyUploadedPath&&existingApplication?.document_path&&
      newlyUploadedPath!==existingApplication.document_path){
