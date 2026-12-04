@@ -4123,7 +4123,8 @@ document.getElementById("newListing").addEventListener("submit", async e => {
 
   const photoUrls = [];
   const uploadedPaths = [];
-  const isEditing = Boolean(editingListingId);
+  const listingIdBeingEdited = editingListingId;
+  const isEditing = Boolean(listingIdBeingEdited);
   let listingSaved = false;
   const submitButton = form.querySelector('button[type="submit"]');
   form.dataset.saving = "true";
@@ -4222,7 +4223,7 @@ const listingData = {
     if (isEditing) {
       const { data: updatedListing, error } = await db.from("listings")
         .update(listingData)
-        .eq("id", editingListingId)
+        .eq("id", listingIdBeingEdited)
         .eq("seller_id", listingOwnerId)
         .select("id")
         .maybeSingle();
@@ -4274,7 +4275,7 @@ const listingData = {
     delete form.dataset.saving;
     if (submitButton) {
       submitButton.disabled = false;
-      submitButton.textContent = editingListingId ? "Save changes" : "Publish listing";
+      submitButton.textContent = isEditing ? "Save changes" : "Publish listing";
     }
   }
 });
@@ -4282,6 +4283,11 @@ const listingData = {
 
 
 async function editListing(id) {
+  const listingFormInProgress = document.getElementById("newListing");
+  if (listingFormInProgress?.dataset.saving === "true") {
+    alert("Please wait for the current listing to finish saving before opening another listing.");
+    return;
+  }
   if (!db || !user) {
     alert("Please sign in first.");
     return;
