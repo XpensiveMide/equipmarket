@@ -3138,8 +3138,8 @@ document.getElementById("messageInbox")?.addEventListener("submit",async event=>
 /* ---------------- EquipMarket messaging media, calls and live location ---------------- */
 const EM_VOICE_BUCKET="equipmarket-voice-notes";
 const EM_RTC_CONFIG={iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}]};
-// For dependable worldwide calling, configure a TURN provider here and add the same
-// credentials in the Supabase Edge Function / secret store if server-side signaling is added.
+// TURN credentials are requested securely from /api/turn-credentials.
+// Keep TURN secrets in Cloudflare Pages environment variables; never place them in this file.
 const EM_TURN_SERVERS=[];
 let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null,emLocationOwnerId=null;
 let emCallAnswering=new Set();
