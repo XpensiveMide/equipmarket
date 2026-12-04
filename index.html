@@ -2144,6 +2144,18 @@ db.auth.onAuthStateChange((_e,s)=>{
           currentSellerVerification=null;
           currentSellerVerificationUserId=null;
           currentBuyerVerification=null;
+          // Clear private form values and unsaved drafts before awaiting cleanup.
+          ["profileBusinessName","profileCountry","profileState","profileStateOther","profileCity","profilePhone","profilePostalCode","profileAddress","profileWebsite","profileBio"].forEach(id=>{
+            const field=document.getElementById(id);
+            if(field)field.value="";
+          });
+          ["sellerVerificationForm","buyerVerificationForm","newListing"].forEach(id=>{
+            const form=document.getElementById(id);
+            if(form)form.reset();
+          });
+          editingListingId=null;
+          editingListingImageUrls=[];
+          syncListingPriceRequirement();
           emCallStartGeneration++;
           emCallAnswerGeneration++;
           emCallStarting=false;
