@@ -2145,7 +2145,7 @@ db.auth.onAuthStateChange((_e,s)=>{
           currentSellerVerificationUserId=null;
           currentBuyerVerification=null;
           // Clear private form values and unsaved drafts before awaiting cleanup.
-          ["profileBusinessName","profileCountry","profileState","profileStateOther","profileCity","profilePhone","profilePostalCode","profileAddress","profileWebsite","profileBio"].forEach(id=>{
+          ["profileBusinessName","profileSellerType","profileCountry","profileState","profileStateOther","profileCity","profilePhone","profileWebsite","profileBio"].forEach(id=>{
             const field=document.getElementById(id);
             if(field)field.value="";
           });
