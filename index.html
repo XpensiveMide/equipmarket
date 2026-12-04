@@ -3230,11 +3230,14 @@ async function startEquipCall(listingId,recipientId,callType){
     callState.ringTimeout=setTimeout(async()=>{
       if(user?.id!==callerId||emCurrentCall!==callState||callState.callId!==row.id||callState.pc.connectionState==="connected")return;
       setCallStatus("No answer. Ending the call...");
-      const {error:timeoutError}=await db.from("call_sessions").update({status:"ended"}).eq("id",row.id).eq("caller_id",callerId).eq("status","ringing");
+      const {data:timedOutCall,error:timeoutError}=await db.from("call_sessions").update({status:"ended"}).eq("id",row.id).eq("caller_id",callerId).eq("status","ringing").select("id").maybeSingle();
       if(timeoutError)console.warn("Unanswered call could not be closed:",timeoutError.message);
-      if(user?.id===callerId&&emCurrentCall===callState){
+      if(timedOutCall&&user?.id===callerId&&emCurrentCall===callState){
         await cleanupEquipCall();
         await loadIncomingEquipCalls();
+      }else if(user?.id===callerId&&emCurrentCall===callState){
+        // The callee may have accepted just before the timeout; preserve that call.
+        if(timeoutError)setCallStatus("Call connection is taking longer than expected.");
       }
     },45000);
     await subscribeToEquipCall(row.id);
