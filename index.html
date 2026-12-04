@@ -1176,7 +1176,8 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 <div class="modal" id="enquiryModal"><div class="panel"><div class="head"><h2 id="enquiryTitle">Contact seller</h2><button class="secondary" type="button" onclick="closeEnquiry()">Close</button></div><form id="enquiryForm"><input type="hidden" name="listing_id"><input type="hidden" name="recipient_id"><label>Your message</label><textarea name="message" required maxlength="3000" placeholder="Hello, I am interested in this equipment. Is it still available?"></textarea><div class="formrow"><button type="submit">Send enquiry</button></div></form><p class="muted" id="enquiryMsg"></p></div></div>
 <div class="modal" id="reportModal"><div class="panel"><div class="head"><h2>Report listing</h2><button class="secondary" type="button" onclick="closeReport()">Close</button></div><p class="muted" id="reportListingTitle"></p><form id="reportForm"><input type="hidden" name="listing_id"><label>Why are you reporting this listing?</label><select name="reason" required><option value="">Choose a reason</option><option>Suspicious price or payment request</option><option>Fake or misleading information</option><option>Duplicate listing</option><option>Prohibited or unsafe item</option><option>Other</option></select><label>Additional details (optional)</label><textarea name="details" maxlength="1000" placeholder="Tell us what seems wrong. Do not include passwords or payment details."></textarea><div class="formrow"><button type="submit">Submit report</button></div></form><p class="muted" id="reportMsg" aria-live="polite"></p></div></div>
 <div class="modal" id="authModal"><div class="panel"><div class="head"><h2 id="authTitle">Sign in</h2><button class="secondary" onclick="closeAuth()">Close</button></div>
-<form id="authForm"><label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="8" required><div class="formrow"><button type="submit" id="authSubmit">Sign in</button><button class="secondary" type="button" onclick="toggleAuth()">Create account</button></div></form><p class="muted" id="authMsg"></p></div></div>
+<form id="authForm"><label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" minlength="8" required><div class="formrow"><button type="submit" id="authSubmit">Sign in</button><button class="secondary" type="button" onclick="toggleAuth()">Create account</button><button class="secondary" type="button" id="forgotPasswordButton" onclick="requestPasswordReset()">Forgot password?</button></div></form><p class="muted" id="authMsg" aria-live="polite"></p></div></div>
+<div class="modal" id="passwordRecoveryModal"><div class="panel"><div class="head"><h2>Choose a new password</h2></div><form id="passwordRecoveryForm"><label>New password</label><input name="password" type="password" minlength="8" autocomplete="new-password" required><label>Confirm new password</label><input name="confirmPassword" type="password" minlength="8" autocomplete="new-password" required><div class="formrow"><button type="submit" id="passwordRecoverySubmit">Update password</button></div></form><p class="muted" id="passwordRecoveryMsg" aria-live="polite"></p></div></div>
 <script>
 /* Add your Supabase project URL and public anon key after creating a project. */
 const SUPABASE_URL = "https://ceddpmvwujfjsfxmakis.supabase.co";
@@ -1887,6 +1888,58 @@ function toggleAuth(){
   document.getElementById("authSubmit").textContent=signup?"Register":"Sign in";
 }
 
+async function requestPasswordReset(){
+  const email=document.querySelector("#authForm input[name='email']")?.value.trim();
+  const status=document.getElementById("authMsg");
+  const button=document.getElementById("forgotPasswordButton");
+  if(!db){status.textContent="Password recovery is currently unavailable. Please try again later.";return}
+  if(!email){status.textContent="Enter your account email address first.";document.querySelector("#authForm input[name='email']")?.focus();return}
+  if(button.disabled)return;
+  button.disabled=true;
+  status.textContent="Requesting a password-reset email...";
+  try{
+    const {error}=await db.auth.resetPasswordForEmail(email);
+    if(error)throw error;
+    status.textContent="If an account exists for that email, a password-reset link will be sent. Check your inbox and spam folder.";
+  }catch(error){
+    console.error("Password recovery request failed:",error?.message||error);
+    status.textContent=error?.message||"We could not send the reset email. Please try again.";
+  }finally{
+    button.disabled=false;
+  }
+}
+
+document.getElementById("passwordRecoveryForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const form=e.currentTarget;
+  const submit=document.getElementById("passwordRecoverySubmit");
+  const status=document.getElementById("passwordRecoveryMsg");
+  if(!db||!user){status.textContent="Open the password-reset link from your email again before updating your password.";return}
+  if(submit.disabled)return;
+  const values=Object.fromEntries(new FormData(form));
+  if(values.password.length<8){status.textContent="Use at least 8 characters.";return}
+  if(values.password!==values.confirmPassword){status.textContent="The passwords do not match.";return}
+  submit.disabled=true;
+  status.textContent="Updating your password...";
+  try{
+    const {error}=await db.auth.updateUser({password:values.password});
+    if(error)throw error;
+    form.reset();
+    await db.auth.signOut();
+    document.getElementById("passwordRecoveryModal").classList.remove("open");
+    signup=false;
+    document.getElementById("authTitle").textContent="Sign in";
+    document.getElementById("authSubmit").textContent="Sign in";
+    document.getElementById("authModal").classList.add("open");
+    document.getElementById("authMsg").textContent="Password updated. Please sign in with your new password.";
+  }catch(error){
+    console.error("Password update failed:",error?.message||error);
+    status.textContent=error?.message||"We could not update your password. Please reopen the reset email and try again.";
+  }finally{
+    submit.disabled=false;
+  }
+});
+
 async function requireLogin(){
   if(!user){
     openAuth();
@@ -2106,7 +2159,12 @@ function init(){
     db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
     let authStateChangeGeneration=0;
-db.auth.onAuthStateChange((_e,s)=>{
+db.auth.onAuthStateChange((event,s)=>{
+      if(event==="PASSWORD_RECOVERY" && s?.user){
+        document.getElementById("passwordRecoveryForm")?.reset();
+        document.getElementById("passwordRecoveryMsg").textContent="Choose a new password for your account.";
+        document.getElementById("passwordRecoveryModal").classList.add("open");
+      }
       const authGeneration=++authStateChangeGeneration;
       // Invalidate admin checks started under the previous auth event immediately.
       adminAccessCheckGeneration++;
@@ -2136,7 +2194,7 @@ db.auth.onAuthStateChange((_e,s)=>{
             const field=document.getElementById(id);
             if(field)field.value="";
           });
-          ["sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm","authForm"].forEach(id=>{
+          ["sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm","authForm","passwordRecoveryForm"].forEach(id=>{
             const form=document.getElementById(id);
             if(form)form.reset();
           });
@@ -3730,7 +3788,6 @@ async function loadAccountVerification(){
 }
 
 
-let sellerProfileLoadGeneration=0;
 async function loadSellerProfile(){
   const loadGeneration=++sellerProfileLoadGeneration;
   if(!db||!user)return;
