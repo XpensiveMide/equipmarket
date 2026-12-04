@@ -3945,8 +3945,11 @@ const toPrice = value =>
     : Number(value);
 
 const salePrice = toPrice(f.price);
-if(offerType !== "rent" && (salePrice === null || !Number.isFinite(salePrice) || salePrice < 0)){
-  throw new Error("Enter a valid sale price, or choose For rent only.");
+if(salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0)){
+  throw new Error("Sale price must be a valid non-negative number.");
+}
+if(offerType !== "rent" && salePrice === null){
+  throw new Error("Enter a sale price, or choose For rent only.");
 }
 
 const dailyPrice = toPrice(f.rental_daily_price);
