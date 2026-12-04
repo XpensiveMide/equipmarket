@@ -2149,10 +2149,25 @@ db.auth.onAuthStateChange((_e,s)=>{
             const field=document.getElementById(id);
             if(field)field.value="";
           });
-          ["sellerVerificationForm","buyerVerificationForm","newListing"].forEach(id=>{
+          ["sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm"].forEach(id=>{
             const form=document.getElementById(id);
             if(form)form.reset();
           });
+          ["enquiryModal","reportModal"].forEach(id=>{
+            document.getElementById(id)?.classList.remove("open");
+          });
+          const enquiryTitle=document.getElementById("enquiryTitle");
+          if(enquiryTitle)enquiryTitle.textContent="Contact seller";
+          const enquiryMsg=document.getElementById("enquiryMsg");
+          if(enquiryMsg)enquiryMsg.textContent="";
+          const reportTitle=document.getElementById("reportListingTitle");
+          if(reportTitle)reportTitle.textContent="";
+          const reportMsg=document.getElementById("reportMsg");
+          if(reportMsg)reportMsg.textContent="";
+          const enquirySubmit=document.querySelector("#enquiryForm button[type='submit']");
+          if(enquirySubmit){enquirySubmit.disabled=false;enquirySubmit.textContent="Send enquiry";}
+          const reportSubmit=document.querySelector("#reportForm button[type='submit']");
+          if(reportSubmit){reportSubmit.disabled=false;reportSubmit.textContent="Submit report";}
           editingListingId=null;
           editingListingImageUrls=[];
           syncListingPriceRequirement();
