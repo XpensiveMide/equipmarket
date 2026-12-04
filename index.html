@@ -3035,11 +3035,12 @@ async function hydrateVoiceNotePlayers(activeUserId=user?.id,loadGeneration=mess
 function formatEquipAudioTime(seconds){if(!Number.isFinite(seconds))return "0:00";const n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0");}
 function toggleEquipVoicePlayer(button){const card=button.closest(".em-voice-card");const audio=card?.querySelector("audio");if(!audio)return;if(audio.paused){document.querySelectorAll("audio.em-voice-audio").forEach(other=>{if(other!==audio){other.pause();const b=other.closest(".em-voice-card")?.querySelector(".em-voice-play");if(b)b.textContent="▶";}});audio.play().then(()=>button.textContent="Ⅱ").catch(()=>alert("This voice note could not be played. Please try again."));}else{audio.pause();button.textContent="▶";}}
 function seekEquipVoicePlayer(input){const audio=input.closest(".em-voice-card")?.querySelector("audio");if(audio&&Number.isFinite(audio.duration))audio.currentTime=(Number(input.value)/100)*audio.duration;}
-let emVoiceVisualFrame=null,emVoiceTimer=null,emVoiceStartedAt=0,emVoiceAudioContext=null,emVoiceForm=null;
+let emVoiceVisualFrame=null,emVoiceTimer=null,emVoiceMaxDurationTimer=null,emVoiceStartedAt=0,emVoiceAudioContext=null,emVoiceForm=null;
 function stopEquipRecordingVisual(button){
   if(emVoiceVisualFrame)cancelAnimationFrame(emVoiceVisualFrame);
   if(emVoiceTimer)clearInterval(emVoiceTimer);
-  emVoiceVisualFrame=null;emVoiceTimer=null;
+  if(emVoiceMaxDurationTimer)clearTimeout(emVoiceMaxDurationTimer);
+  emVoiceVisualFrame=null;emVoiceTimer=null;emVoiceMaxDurationTimer=null;
   try{emVoiceAudioContext?.close()}catch(e){}
   emVoiceAudioContext=null;
   const form=button?.closest(".conversation-reply-form");
@@ -3166,6 +3167,14 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
       }
     };
     recorder.start();
+    // The database permits voice notes up to 300 seconds; stop the actual
+    // recording at that limit rather than merely clamping its saved duration.
+    emVoiceMaxDurationTimer=setTimeout(()=>{
+      if(emRecorder===recorder&&recorder.state==="recording"){
+        button.disabled=true;
+        recorder.stop();
+      }
+    },300000);
   }catch(err){
     stopEquipRecordingVisual(button);
     emRecordingStream?.getTracks().forEach(t=>t.stop());
