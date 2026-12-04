@@ -3849,6 +3849,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     website:document.getElementById("profileWebsite").value.trim(),
     bio:document.getElementById("profileBio").value.trim()
   };
+  const status=document.getElementById("profileStatus");
   if(profile.website && !safeHttpUrl(profile.website)){
     status.textContent="Enter a valid website address beginning with https:// or http://.";
     document.getElementById("profileWebsite").focus();
@@ -3862,7 +3863,6 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     updated_at:new Date().toISOString()
   };
 
-  const status=document.getElementById("profileStatus");
   status.textContent="Saving profile...";
   let publicProfileSaved=false;
   try{
