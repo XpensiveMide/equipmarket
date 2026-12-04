@@ -3814,11 +3814,15 @@ document.getElementById("newListing").addEventListener("submit", async e => {
   const photoUrls = [];
   const uploadedPaths = [];
   const isEditing = Boolean(editingListingId);
+  let listingSaved = false;
 
   try {
     for (const file of files) {
+      if (user?.id !== listingOwnerId) {
+        throw new Error("Your account changed during the upload. Please sign in again.");
+      }
       const cleanName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      const path = `${user.id}/${crypto.randomUUID()}_${cleanName}`;
+      const path = `${listingOwnerId}/${crypto.randomUUID()}_${cleanName}`;
 
       const { error: uploadError } = await db.storage
         .from("listing-images")
@@ -3913,6 +3917,7 @@ const listingData = {
       if (error) throw error;
     }
 
+    listingSaved = true;
     if(user?.id!==listingOwnerId)throw new Error("Your account changed. Please sign in again.");
     form.reset();
     syncListingPriceRequirement();
@@ -3930,7 +3935,8 @@ const listingData = {
       : "Your listing and equipment photos have been published.");
 
   } catch (error) {
-    if (uploadedPaths.length) {
+    // Keep uploaded images if the listing save succeeded; its record now references them.
+    if (!listingSaved && uploadedPaths.length && user?.id === listingOwnerId) {
       await db.storage.from("listing-images").remove(uploadedPaths);
     }
 
