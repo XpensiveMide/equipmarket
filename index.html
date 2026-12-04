@@ -2149,13 +2149,15 @@ db.auth.onAuthStateChange((_e,s)=>{
             const field=document.getElementById(id);
             if(field)field.value="";
           });
-          ["sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm"].forEach(id=>{
+          ["sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm","authForm"].forEach(id=>{
             const form=document.getElementById(id);
             if(form)form.reset();
           });
           ["enquiryModal","reportModal"].forEach(id=>{
             document.getElementById(id)?.classList.remove("open");
           });
+          const authMsg=document.getElementById("authMsg");
+          if(authMsg)authMsg.textContent="";
           const enquiryTitle=document.getElementById("enquiryTitle");
           if(enquiryTitle)enquiryTitle.textContent="Contact seller";
           const enquiryMsg=document.getElementById("enquiryMsg");
