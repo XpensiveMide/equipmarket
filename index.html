@@ -3099,6 +3099,8 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     recorder.onstop=async()=>{
       button.disabled=true;stopEquipRecordingVisual(button);button.textContent="…";button.title="Uploading voice note";
       let uploadedPath=null;
+      let voiceMessageId=null;
+      let voiceAttachmentSaved=false;
       try{
         if(user?.id!==recordingUserId)throw new Error("Your account changed. This voice note was not sent.");
         const blob=new Blob(emVoiceChunks,{type:recorder.mimeType||"audio/webm"});
@@ -3113,13 +3115,19 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
         if(user?.id!==recordingUserId)throw new Error("Your account changed. The voice note was not sent.");
         const {data:msg,error:msgErr}=await db.from("messages").insert({listing_id:listingId,sender_id:recordingUserId,recipient_id:recipientId,message:"🎙 Voice note"}).select("id").single();
         if(msgErr)throw msgErr;
+        voiceMessageId=msg.id;
         if(user?.id!==recordingUserId)throw new Error("Your account changed. Please refresh your messages.");
         const {error:attErr}=await db.from("message_attachments").insert({message_id:msg.id,listing_id:listingId,sender_id:recordingUserId,recipient_id:recipientId,storage_path:uploadedPath,mime_type:contentType,duration_seconds:duration});
         if(attErr)throw attErr;
+        voiceAttachmentSaved=true;
         if(user?.id!==recordingUserId)return;
         await loadMessages();
       }catch(err){
-        if(uploadedPath&&user?.id===recordingUserId){
+        if(user?.id===recordingUserId&&voiceMessageId&&!voiceAttachmentSaved){
+          const {error:messageCleanupError}=await db.from("messages").delete().eq("id",voiceMessageId).eq("sender_id",recordingUserId);
+          if(messageCleanupError)console.warn("Incomplete voice-note message could not be removed:",messageCleanupError.message);
+        }
+        if(uploadedPath&&user?.id===recordingUserId&&!voiceAttachmentSaved){
           const {error:cleanupError}=await db.storage.from(EM_VOICE_BUCKET).remove([uploadedPath]);
           if(cleanupError)console.warn("Unused voice-note upload could not be removed:",cleanupError.message);
         }
