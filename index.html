@@ -2149,6 +2149,20 @@ function init(){
           currentSellerVerification=null;
           currentSellerVerificationUserId=null;
           currentBuyerVerification=null;
+
+          // Never carry an unfinished listing edit into another signed-in account.
+          editingListingId=null;
+          editingListingImageUrls=[];
+          const listingForm=document.getElementById("newListing");
+          if(listingForm){
+            listingForm.reset();
+            syncListingPriceRequirement();
+            const listingHeading=listingForm.closest(".box")?.querySelector("h3");
+            if(listingHeading)listingHeading.textContent="Create a listing";
+            const listingSubmit=listingForm.querySelector('button[type="submit"]');
+            if(listingSubmit)listingSubmit.textContent="Publish listing";
+          }
+
           const sellerForm=document.getElementById("sellerVerificationForm");
           const buyerForm=document.getElementById("buyerVerificationForm");
           if(sellerForm)sellerForm.reset();
