@@ -2261,13 +2261,14 @@ db.auth.onAuthStateChange((_e,s)=>{
 }
 
 function updateNav(){document.getElementById("loginBtn").style.display=user?"none":"inline-block";document.getElementById("dashBtn").style.display=user?"inline-block":"none";document.getElementById("adminBtn").style.display=user&&isAdmin?"inline-block":"none";document.getElementById("logoutBtn").style.display=user?"inline-block":"none";if(user)document.getElementById("who").textContent="Signed in as "+user.email; }
+let adminAccessCheckGeneration=0;
 async function checkAdminAccess(){
- isAdmin=false;
- if(!db||!user){updateNav();return false}
+ const checkGeneration=++adminAccessCheckGeneration;
+ if(!db||!user){isAdmin=false;updateNav();return false}
  const checkedUser=user.id;
  const {data,error}=await db.from("admin_users").select("user_id").eq("user_id",checkedUser).maybeSingle();
- if(user?.id!==checkedUser)return false;
- if(error){console.warn("Admin access check:",error.message);updateNav();return false}
+ if(user?.id!==checkedUser||checkGeneration!==adminAccessCheckGeneration)return false;
+ if(error){isAdmin=false;console.warn("Admin access check:",error.message);updateNav();return false}
  isAdmin=!!data;updateNav();return isAdmin;
 }
 
