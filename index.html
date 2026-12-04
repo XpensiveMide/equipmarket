@@ -3006,6 +3006,7 @@ const EM_RTC_CONFIG={iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stu
 const EM_TURN_SERVERS=[];
 let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null,emCommChannel=null,emLocationWatch=null,emLocationShareId=null,emLocationOwnerId=null;
 let emCallAnswering=new Set();
+let emCallStarting=false;
 let emLocationLoadGeneration=0;
 let emVoiceChunks=[];
 function getVoiceNoteUrl(path){
@@ -3205,7 +3206,8 @@ async function rtcConfig(){
 async function startEquipCall(listingId,recipientId,callType){
   if(!db||!user){alert("Please sign in before calling.");return;}
   if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){alert("Calling is not supported in this browser.");return;}
-  if(emCurrentCall){alert("Please end your current call first.");return;}
+  if(emCurrentCall||emCallStarting||emCallAnswering.size){alert("A call is already active or being connected. Please finish it first.");return;}
+  emCallStarting=true;
   const callerId=user.id;
   let media=null,callRowId=null;
   try{
@@ -3254,6 +3256,8 @@ async function startEquipCall(listingId,recipientId,callType){
     if(emCurrentCall?.userId===callerId)await cleanupEquipCall();
     else{media?.getTracks().forEach(t=>t.stop());}
     alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));
+  }finally{
+    emCallStarting=false;
   }
 }
 function setupCallMedia(callType){
