@@ -2407,30 +2407,54 @@ function changeListingPhoto(button){
   if(!images.length) return;
 
   let currentIndex = Math.max(0, Math.min(startIndex, images.length - 1));
-
+  const previousFocus = document.activeElement;
   const overlay = document.createElement("div");
   overlay.className = "gallery-overlay";
+  overlay.setAttribute("role","dialog");
+  overlay.setAttribute("aria-modal","true");
+  overlay.setAttribute("aria-label","Equipment photo gallery");
+  overlay.setAttribute("tabindex","-1");
 
   overlay.innerHTML = `
-    <button class="gallery-close" aria-label="Close">&times;</button>
-    <button class="gallery-prev" aria-label="Previous photo">&#10094;</button>
+    <button class="gallery-close" type="button" aria-label="Close photo gallery">&times;</button>
+    <button class="gallery-prev" type="button" aria-label="Previous photo">&#10094;</button>
     <img class="gallery-viewer-image" alt="Equipment photo">
-    <button class="gallery-next" aria-label="Next photo">&#10095;</button>
-    <div class="gallery-counter"></div>
+    <button class="gallery-next" type="button" aria-label="Next photo">&#10095;</button>
+    <div class="gallery-counter" aria-live="polite"></div>
   `;
 
   document.body.appendChild(overlay);
-
   const image = overlay.querySelector(".gallery-viewer-image");
   const counter = overlay.querySelector(".gallery-counter");
+  const closeButton = overlay.querySelector(".gallery-close");
+  const focusable = () => [...overlay.querySelectorAll("button:not(:disabled)")];
 
   function showPhoto(){
     image.src = images[currentIndex];
-    counter.textContent = `${currentIndex + 1} / ${images.length}`;
+    counter.textContent = `Photo ${currentIndex + 1} of ${images.length}`;
   }
 
   function closeGallery(){
+    document.removeEventListener("keydown",handleGalleryKeydown);
     overlay.remove();
+    if(previousFocus?.isConnected)previousFocus.focus();
+  }
+
+  function handleGalleryKeydown(event){
+    if(event.key==="Escape"){
+      event.preventDefault();
+      closeGallery();
+      return;
+    }
+    if(event.key==="ArrowRight"){event.preventDefault();nextPhoto();return}
+    if(event.key==="ArrowLeft"){event.preventDefault();previousPhoto();return}
+    if(event.key==="Tab"){
+      const controls=focusable();
+      if(!controls.length){event.preventDefault();overlay.focus();return}
+      const first=controls[0],last=controls[controls.length-1];
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
+    }
   }
 
   function nextPhoto(){
@@ -2443,27 +2467,25 @@ function changeListingPhoto(button){
     showPhoto();
   }
 
-  overlay.querySelector(".gallery-close").onclick = closeGallery;
+  closeButton.onclick = closeGallery;
   overlay.querySelector(".gallery-next").onclick = nextPhoto;
   overlay.querySelector(".gallery-prev").onclick = previousPhoto;
+  document.addEventListener("keydown",handleGalleryKeydown);
+  closeButton.focus();
 
   let touchStartX = 0;
-
   image.addEventListener("touchstart", event => {
     touchStartX = event.changedTouches[0].screenX;
   });
-
   image.addEventListener("touchend", event => {
     const difference = event.changedTouches[0].screenX - touchStartX;
     if(Math.abs(difference) > 45){
       difference < 0 ? nextPhoto() : previousPhoto();
     }
   });
-
   overlay.onclick = event => {
     if(event.target === overlay) closeGallery();
   };
-
   showPhoto();
 }
   
@@ -2478,7 +2500,7 @@ function render(items){
 
     const gallery=photos.length
       ? `<div class="listing-gallery">
-          <img class="listing-main-photo" src="${safe(photos[0])}" alt="${safe(x.title)}" loading="lazy" onclick="openListingGallery(${JSON.stringify(photos).replace(/"/g,'&quot;')},0)" onerror="this.style.display='none';this.parentElement.textContent='🏭';">
+          <img class="listing-main-photo" src="${safe(photos[0])}" alt="${safe(x.title)}" loading="lazy" role="button" tabindex="0" aria-label="Open photo gallery for ${safe(x.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openListingGallery(${JSON.stringify(photos).replace(/"/g,'&quot;')},0)}" onclick="openListingGallery(${JSON.stringify(photos).replace(/"/g,'&quot;')},0)" onerror="this.style.display='none';this.parentElement.textContent='🏭';">
           ${photos.length>1?`<div class="photo-thumbnails">${photos.map((url,i)=>`
             <button type="button" class="photo-thumb ${i===0?'active':''}" data-src="${safe(url)}" onclick="changeListingPhoto(this)">
               <img src="${safe(url)}" alt="Equipment photo ${i+1}">
