@@ -3008,6 +3008,7 @@ let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null
 let emCallAnswering=new Set();
 let emCallStarting=false;
 let emLocationLoadGeneration=0;
+let emLocationStarting=false;
 let emVoiceChunks=[];
 function getVoiceNoteUrl(path){
   if(!db||!path)return "";
@@ -3432,7 +3433,9 @@ async function startEquipLiveLocation(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in first.");return;}
   if(!navigator.geolocation){alert("This browser does not support live location.");return;}
   if(emLocationWatch!==null){await stopEquipLiveLocation();button.textContent="⌖ Share live location";return;}
+  if(emLocationStarting){return;}
   if(!confirm("Share your live location with this buyer or seller? They will see updates until you stop sharing or the share expires."))return;
+  emLocationStarting=true;
   const ownerId=user.id;
   button.disabled=true;
   try{
@@ -3454,7 +3457,7 @@ async function startEquipLiveLocation(button,listingId,recipientId){
     },e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
     button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-share-owner-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
   }catch(err){alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
-  finally{button.disabled=false;}
+  finally{button.disabled=false;emLocationStarting=false;}
 }
 async function stopEquipLiveLocation(){
   const shareId=emLocationShareId;
