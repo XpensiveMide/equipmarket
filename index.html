@@ -1735,79 +1735,39 @@ async function loadAdminBuyerVerifications() {
 }
 
 async function saveBuyerVerificationStatus(applicationId) {
-  if (!db || !user) {
-    alert("Authorized admin access is required.");
-    return;
-  }
+  if (!db || !user) { alert("Authorized admin access is required."); return; }
   const adminId=user.id;
-  if(!await checkAdminAccess()||user?.id!==adminId){
-    alert("Authorized admin access is required.");
-    return;
-  }
-
-  const status = document.getElementById(
-    `buyer-vstatus-${applicationId}`
-  )?.value;
-
-  const adminNotes = document.getElementById(
-    `buyer-vnote-${applicationId}`
-  )?.value.trim() || null;
-
-  if (!["pending", "approved", "rejected"].includes(status)) {
-    alert("Invalid buyer verification decision.");
-    return;
-  }
-
-  if (status === "rejected" && !adminNotes) {
-    alert("Please provide a reason for rejecting this application.");
-    return;
-  }
-
-  if (status === "approved") {
-    const {data:application,error:lookupError}=await db
-      .from("buyer_verification_requests")
-      .select("document_path")
-      .eq("id",applicationId)
-      .maybeSingle();
+  if(!await checkAdminAccess()||user?.id!==adminId||!isAdmin){alert("Authorized admin access is required.");return;}
+  const statusElement=document.getElementById("buyer-vstatus-"+applicationId);
+  const notesElement=document.getElementById("buyer-vnote-"+applicationId);
+  if(!statusElement||!notesElement||statusElement.dataset.saving==="true")return;
+  const status=statusElement.value;
+  const adminNotes=notesElement.value.trim()||null;
+  if(!["pending","approved","rejected"].includes(status)){alert("Invalid buyer verification decision.");return;}
+  if(status==="rejected"&&!adminNotes){alert("Please provide a reason for rejecting this application.");return;}
+  if(status==="approved"&&!confirm("Approve this buyer's verification? Confirm that the submitted document and identity details have been checked."))return;
+  statusElement.dataset.saving="true";
+  try{
+    if(status==="approved"){
+      const {data:application,error:lookupError}=await db.from("buyer_verification_requests")
+        .select("document_path").eq("id",applicationId).maybeSingle();
+      if(user?.id!==adminId||!isAdmin)return;
+      if(lookupError||!application){alert("Could not confirm this buyer application: "+(lookupError?.message||"Application not found."));return;}
+      if(!application.document_path){alert("This buyer application has no supporting document. It cannot be approved.");return;}
+    }
+    const {data:updated,error}=await db.from("buyer_verification_requests").update({
+      status:status,admin_notes:adminNotes,reviewed_by:adminId,reviewed_at:new Date().toISOString()
+    }).eq("id",applicationId).select("id").maybeSingle();
     if(user?.id!==adminId||!isAdmin)return;
-    if(lookupError||!application){
-      alert("Could not confirm this buyer application: "+(lookupError?.message||"Application not found."));
-      return;
-    }
-    if(!application.document_path){
-      alert("This buyer application has no supporting document. It cannot be approved.");
-      return;
-    }
-    if(!confirm("Approve this buyer's verification? Confirm that the submitted document and identity details have been checked.")){
-      return;
-    }
+    if(error){alert("Could not save buyer review: "+error.message);return;}
+    if(!updated){alert("No buyer application was updated. Refresh the admin queue and try again.");return;}
+    alert("Buyer verification review saved successfully.");
+    if(user?.id===adminId&&isAdmin)await loadAdminBuyerVerifications();
+  }catch(error){
+    if(user?.id===adminId)alert("Could not save buyer review: "+(error?.message||"Please try again."));
+  }finally{
+    if(user?.id===adminId)delete statusElement.dataset.saving;
   }
-
-  const { data: updated, error } = await db
-    .from("buyer_verification_requests")
-    .update({
-      status: status,
-      admin_notes: adminNotes,
-      reviewed_by: adminId,
-      reviewed_at: new Date().toISOString()
-    })
-    .eq("id", applicationId)
-    .select("id")
-    .maybeSingle();
-
-  if(user?.id!==adminId||!isAdmin)return;
-  if (error) {
-    alert("Could not save buyer review: " + error.message);
-    return;
-  }
-  if (!updated) {
-    alert("No buyer application was updated. Refresh the admin queue and try again.");
-    return;
-  }
-
-  alert("Buyer verification review saved successfully.");
-
-  if(user?.id===adminId&&isAdmin)await loadAdminBuyerVerifications();
 }
 
 async function openVerificationDocument(applicationId){
@@ -1882,47 +1842,35 @@ async function openBuyerVerificationDocument(applicationId) {
 async function saveVerificationStatus(applicationId){
  if(!db||!user){alert("Authorized admin access is required.");return}
  const adminId=user.id;
- if(!await checkAdminAccess()||user?.id!==adminId){alert("Authorized admin access is required.");return}
+ if(!await checkAdminAccess()||user?.id!==adminId||!isAdmin){alert("Authorized admin access is required.");return}
  const status=document.getElementById("vstatus-"+applicationId);
  const notes=document.getElementById("vnote-"+applicationId);
- if(!status||!notes)return;
-
+ if(!status||!notes||status.dataset.saving==="true")return;
  const nextStatus=status.value;
  const adminNotes=notes.value.trim();
- if(!["pending","reviewing","approved","rejected"].includes(nextStatus)){
-  alert("Choose a valid seller verification decision.");return;
+ if(!["pending","reviewing","approved","rejected"].includes(nextStatus)){alert("Choose a valid seller verification decision.");return}
+ if(nextStatus==="rejected"&&!adminNotes){alert("Please provide a reason before rejecting this application.");notes.focus();return}
+ if(nextStatus==="approved"&&!confirm("Approve this seller's verification? Confirm that the submitted document and business details have been checked."))return;
+ status.dataset.saving="true";
+ try{
+  const {data:application,error:lookupError}=await db.from("seller_verifications")
+   .select("id,document_path").eq("id",applicationId).maybeSingle();
+  if(user?.id!==adminId||!isAdmin)return;
+  if(lookupError||!application){alert("Could not confirm this application: "+(lookupError?.message||"Application not found."));return}
+  if(nextStatus==="approved"&&!application.document_path){alert("This application has no supporting document. It cannot be approved.");return}
+  const {data:updated,error}=await db.from("seller_verifications").update({
+   status:nextStatus,admin_notes:adminNotes||null,reviewed_by:adminId,reviewed_at:new Date().toISOString()
+  }).eq("id",applicationId).select("id").maybeSingle();
+  if(user?.id!==adminId||!isAdmin)return;
+  if(error){alert("Could not save review: "+error.message);return}
+  if(!updated){alert("No application was updated. Refresh the admin queue and try again.");return}
+  alert("Seller verification review saved.");
+  if(user?.id===adminId&&isAdmin)await loadAdminVerifications();
+ }catch(error){
+  if(user?.id===adminId)alert("Could not save review: "+(error?.message||"Please try again."));
+ }finally{
+  if(user?.id===adminId)delete status.dataset.saving;
  }
- if(nextStatus==="rejected"&&!adminNotes){
-  alert("Please provide a reason before rejecting this application.");notes.focus();return;
- }
- if(nextStatus==="approved"&&!confirm("Approve this seller's verification? Confirm that the submitted document and business details have been checked.")){
-  return;
- }
-
- const {data:application,error:lookupError}=await db
-  .from("seller_verifications")
-  .select("id,document_path")
-  .eq("id",applicationId)
-  .maybeSingle();
- if(user?.id!==adminId||!isAdmin)return;
- if(lookupError||!application){
-  alert("Could not confirm this application: "+(lookupError?.message||"Application not found."));return;
- }
- if(nextStatus==="approved"&&!application.document_path){
-  alert("This application has no supporting document. It cannot be approved.");return;
- }
-
- const {data:updated,error}=await db.from("seller_verifications").update({
-  status:nextStatus,
-  admin_notes:adminNotes||null,
-  reviewed_by:adminId,
-  reviewed_at:new Date().toISOString()
- }).eq("id",applicationId).select("id").maybeSingle();
- if(user?.id!==adminId||!isAdmin)return;
- if(error){alert("Could not save review: "+error.message);return}
- if(!updated){alert("No application was updated. Refresh the admin queue and try again.");return}
- alert("Seller verification review saved.");
- if(user?.id===adminId&&isAdmin)await loadAdminVerifications();
 }
 
 function openAuth(){
@@ -2945,19 +2893,27 @@ async function saveReportStatus(reportId){
  const adminId=user.id;
  if(!await checkAdminAccess()||user?.id!==adminId||!isAdmin){alert("Admin access required.");return}
  const select=document.getElementById("status-"+reportId);
- if(!select)return;
+ if(!select||select.dataset.saving==="true")return;
  const nextStatus=select.value;
  if(!["pending","reviewing","resolved","dismissed"].includes(nextStatus)){alert("Choose a valid report status.");return}
- const {data:updated,error}=await db.from("listing_reports")
-  .update({status:nextStatus})
-  .eq("id",reportId)
-  .select("id")
-  .maybeSingle();
- if(user?.id!==adminId||!isAdmin)return;
- if(error){alert("Could not update report: "+error.message);return}
- if(!updated){alert("No report was updated. Refresh the admin queue and try again.");return}
- await loadAdminReports();
+ select.dataset.saving="true";
+ try{
+  const {data:updated,error}=await db.from("listing_reports")
+   .update({status:nextStatus})
+   .eq("id",reportId)
+   .select("id")
+   .maybeSingle();
+  if(user?.id!==adminId||!isAdmin)return;
+  if(error){alert("Could not update report: "+error.message);return}
+  if(!updated){alert("No report was updated. Refresh the admin queue and try again.");return}
+  await loadAdminReports();
+ }catch(error){
+  if(user?.id===adminId)alert("Could not update report: "+(error?.message||"Please try again."));
+ }finally{
+  if(user?.id===adminId)delete select.dataset.saving;
+ }
 }
+
 let messageLoadGeneration=0;
 async function loadMessages(){
   const loadGeneration=++messageLoadGeneration;
