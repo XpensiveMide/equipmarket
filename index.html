@@ -2547,12 +2547,9 @@ async function viewSellerProfile(sellerId){
 
   const verificationDetails=isVerified
     ? `<div class="qm-store-verified-code">
-         Official verification code<br>
-         <strong>${safe(sellerVerification.verification_code||"Verified")}</strong><br>
-         <a href="#publicVerification"
-            data-verification-code="${safe(sellerVerification.verification_code||"")}"
-            onclick="document.getElementById('verificationCodeInput').value=this.dataset.verificationCode"
-            style="color:#80632f;font-weight:800;text-decoration:underline">Check verification status</a>
+         Seller verification status<br>
+         <strong>Approved</strong><br>
+         <span>Verified by EquipMarket</span>
        </div>`
     : `<div class="qm-store-verified-code">This seller has not completed EquipMarket seller verification.</div>`;
 
