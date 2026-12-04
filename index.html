@@ -2388,10 +2388,8 @@ async function viewSellerProfile(sellerId){
     .maybeSingle();
 
   if(requestGeneration!==sellerProfileLoadGeneration)return;
-  if(profileError||!profile){
-    profileSection.innerHTML="<p>Seller profile could not be loaded.</p><button onclick='closeSellerProfile()'>Back to listings</button>";
-    return;
-  }
+  if(profileError)console.warn("Public seller details are unavailable; showing public listings only:",profileError.message);
+  const publicProfile=profile||{};
 
   const {data:listings,error:listingsError}=await db.from("listings")
     .select("id,seller_id,title,category,price,currency,country,state,city,postal_code,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
@@ -2417,7 +2415,7 @@ async function viewSellerProfile(sellerId){
       : null;
 
   const isVerified=sellerVerification?.status==="verified";
-  const enteredBusinessName=String(profile.business_name||"").trim();
+  const enteredBusinessName=String(publicProfile.business_name||"").trim();
   // EquipMarket is the marketplace brand, not an individual seller's business identity.
   const isMarketplaceName=/^equip\s*market$/i.test(enteredBusinessName);
   const sellerName=enteredBusinessName&&!isMarketplaceName
@@ -2427,8 +2425,8 @@ async function viewSellerProfile(sellerId){
     .slice(0,2).map(part=>part.charAt(0).toUpperCase()).join("")||"IS";
   const activeListings=listings||[];
   const categories=[...new Set(activeListings.map(item=>item.category).filter(Boolean))];
-  const websiteUrl=safeHttpUrl(profile.website);
-  const location=[profile.city,profile.state,profile.country].filter(Boolean).join(", ")||"Location not provided";
+  const websiteUrl=safeHttpUrl(publicProfile.website);
+  const location=[publicProfile.city,publicProfile.state,publicProfile.country].filter(Boolean).join(", ")||"Location not provided";
 
   const verifiedMarkup=isVerified
     ? `<span class="qm-verified">✓ EquipMarket Verified Seller</span>`
