@@ -2099,6 +2099,22 @@ function init(){
       setTimeout(async()=>{
         if(accountChanged){
           await cleanupEquipCall();
+          // Stop old-account voice capture and playback before any new account loads.
+          if(emRecorder){
+            const oldRecorder=emRecorder;
+            emRecorder=null;
+            if(oldRecorder.state!=="inactive"){try{oldRecorder.stop();}catch(e){}}
+          }
+          emRecordingStream?.getTracks().forEach(track=>track.stop());
+          emRecordingStream=null;
+          emVoiceForm=null;
+          emVoiceChunks=[];
+          document.querySelectorAll("audio.em-voice-audio").forEach(audio=>{
+            audio.pause();
+            audio.removeAttribute("src");
+            audio.load();
+          });
+          messageLoadGeneration++;
           if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
           emLocationShareId=null;
           emLocationOwnerId=null;
@@ -3088,13 +3104,13 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     if(user?.id!==recordingUserId){stream.getTracks().forEach(t=>t.stop());throw new Error("Your account changed. Please start recording again.");}
     emRecordingStream=stream;
-    emVoiceChunks=[];
+    const recordingChunks=[];
     emRecorder=new MediaRecorder(stream);
     const recorder=emRecorder;
     const startedAt=Date.now();
     emVoiceForm=button.closest(".conversation-reply-form");
     startEquipRecordingVisual(button,stream);
-    recorder.ondataavailable=e=>{if(e.data?.size)emVoiceChunks.push(e.data)};
+    recorder.ondataavailable=e=>{if(e.data?.size)recordingChunks.push(e.data)};
     recorder.onerror=e=>{console.error("Voice recording error",e);if(user?.id===recordingUserId)alert("Voice recording failed.");};
     recorder.onstop=async()=>{
       button.disabled=true;stopEquipRecordingVisual(button);button.textContent="…";button.title="Uploading voice note";
@@ -3103,7 +3119,7 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
       let voiceAttachmentSaved=false;
       try{
         if(user?.id!==recordingUserId)throw new Error("Your account changed. This voice note was not sent.");
-        const blob=new Blob(emVoiceChunks,{type:recorder.mimeType||"audio/webm"});
+        const blob=new Blob(recordingChunks,{type:recorder.mimeType||"audio/webm"});
         const duration=Math.min(300,Math.round((Date.now()-startedAt)/1000));
         if(!blob.size)throw new Error("The recording is empty.");
         if(blob.size>12*1024*1024)throw new Error("Voice notes must be 12 MB or smaller.");
@@ -3136,7 +3152,7 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
         stream.getTracks().forEach(t=>t.stop());
         if(emRecordingStream===stream)emRecordingStream=null;
         if(emRecorder===recorder)emRecorder=null;
-        emVoiceChunks=[];
+        recordingChunks.length=0;
         if(emVoiceForm===button.closest(".conversation-reply-form"))emVoiceForm=null;
         stopEquipRecordingVisual(button);
         if(user?.id===recordingUserId){
