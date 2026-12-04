@@ -3618,8 +3618,17 @@ async function startEquipLiveLocation(button,listingId,recipientId){
     emLocationOwnerId=ownerId;
     emLocationWatch=navigator.geolocation.watchPosition(async p=>{
       if(user?.id!==ownerId||emLocationShareId!==shareId)return;
-      const {error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
-      if(updateError)console.warn("Location update failed",updateError.message);
+      const {data:updatedShare,error:updateError}=await db.from("location_shares").update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,expires_at:new Date(Date.now()+60*60*1000).toISOString()}).eq("id",shareId).eq("owner_id",ownerId).gt("expires_at",new Date().toISOString()).select("id").maybeSingle();
+      if(user?.id!==ownerId||emLocationShareId!==shareId)return;
+      if(updateError){console.warn("Location update failed",updateError.message);return;}
+      if(!updatedShare){
+        if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
+        emLocationShareId=null;
+        emLocationOwnerId=null;
+        button.textContent="⌖ Share live location";
+        const status=button.closest(".conversation")?.querySelector(".location-share-owner-status");
+        if(status)status.textContent="This location share expired. Start sharing again if you still want to share your location.";
+      }
     },e=>console.warn("Live location error",e),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
     button.textContent="■ Stop sharing location";const status=button.closest(".conversation")?.querySelector(".location-share-owner-status");if(status)status.textContent="Live location is being shared. You can stop it at any time.";
   }catch(err){if(locationGeneration===emLocationStartGeneration)alert("Could not share location: "+(err?.message||"Allow location permission and try again."));}
