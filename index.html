@@ -4091,6 +4091,7 @@ document.getElementById("newListing").addEventListener("submit", async e => {
   }
 
   const form = e.target;
+  if (form.dataset.saving === "true") return;
   const listingOwnerId = user.id;
   const f = Object.fromEntries(new FormData(form));
   f.title = String(f.title || "").trim();
@@ -4124,6 +4125,12 @@ document.getElementById("newListing").addEventListener("submit", async e => {
   const uploadedPaths = [];
   const isEditing = Boolean(editingListingId);
   let listingSaved = false;
+  const submitButton = form.querySelector('button[type="submit"]');
+  form.dataset.saving = "true";
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "Saving...";
+  }
 
   try {
     for (const file of files) {
@@ -4263,6 +4270,12 @@ const listingData = {
     }
 
     if(user?.id===listingOwnerId)alert("Could not save listing: " + error.message);
+  } finally {
+    delete form.dataset.saving;
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = editingListingId ? "Save changes" : "Publish listing";
+    }
   }
 });
 
