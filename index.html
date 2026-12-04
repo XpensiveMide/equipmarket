@@ -2537,18 +2537,19 @@ async function viewSellerProfile(sellerId){
     return;
   }
 
-  const {data:verificationData,error:verificationError}=await db.rpc(
-    "get_public_seller_verification",
-    {p_seller_id:sellerId}
-  );
+  // The public verified_sellers view exposes only approved seller IDs.
+  // Do not retrieve private verification codes on a public seller profile.
+  const {data:verifiedSeller,error:verificationError}=await db
+    .from("verified_sellers")
+    .select("seller_id")
+    .eq("seller_id",sellerId)
+    .maybeSingle();
 
   if(requestGeneration!==sellerProfileLoadGeneration)return;
-  const sellerVerification =
-    !verificationError && verificationData?.length
-      ? verificationData[0]
-      : null;
-
-  const isVerified=sellerVerification?.status==="verified";
+  if(verificationError){
+    console.warn("Could not load seller verification badge:",verificationError.message);
+  }
+  const isVerified=!verificationError && Boolean(verifiedSeller);
   const enteredBusinessName=String(publicProfile.business_name||"").trim();
   // EquipMarket is the marketplace brand, not an individual seller's business identity.
   const isMarketplaceName=/^equip\s*market$/i.test(enteredBusinessName);
