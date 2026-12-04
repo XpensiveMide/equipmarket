@@ -3903,10 +3903,10 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
   };
   const selectedPhoto=profilePhotoInput?.files?.[0]||null;
   const removePhoto=profilePhotoInput?.dataset.remove==="true";
+  const status=document.getElementById("profileStatus");
   if(selectedPhoto&&(!["image/jpeg","image/png","image/webp"].includes(selectedPhoto.type)||selectedPhoto.size>2*1024*1024)){
     status.textContent="Choose a JPG, PNG or WebP image no larger than 2 MB.";delete form.dataset.saving;if(saveButton)saveButton.disabled=false;return;
   }
-  const status=document.getElementById("profileStatus");
   if(profile.website && !safeHttpUrl(profile.website)){
     status.textContent="Enter a valid website address beginning with https:// or http://.";
     document.getElementById("profileWebsite").focus();
@@ -3949,6 +3949,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     if(user?.id!==activeUserId)return;
     if(error)throw error;
     if(!updatedProfile){
+      if(uploadedAvatarPath){const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);uploadedAvatarPath=null;}
       status.textContent="Your profile record was not found. Please sign out and sign in again, then try once more.";
       return;
     }
@@ -3978,7 +3979,7 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     if(privateError)throw privateError;
     status.textContent="Your seller profile and private contact details have been saved successfully.";
   }catch(error){
-    if(uploadedAvatarPath&&user?.id===activeUserId){
+    if(uploadedAvatarPath&&!publicProfileSaved&&user?.id===activeUserId){
       const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);
       if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);
     }
