@@ -3208,7 +3208,10 @@ async function startEquipCall(listingId,recipientId,callType){
     await syncEquipCallState(row.id);
     setCallStatus("Calling the other participant...");
   }catch(err){
-    if(callRowId&&user?.id!==callerId)await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);
+    if(callRowId&&user?.id===callerId) {
+      const {error:endError}=await db.from("call_sessions").update({status:"ended"}).eq("id",callRowId).eq("caller_id",callerId);
+      if(endError)console.warn("Incomplete outgoing call could not be closed:",endError.message);
+    }
     if(emCurrentCall?.userId===callerId)await cleanupEquipCall();
     else{media?.getTracks().forEach(t=>t.stop());}
     alert("Could not start call: "+(err?.message||"Check microphone/camera permissions and try again."));
@@ -3322,7 +3325,7 @@ async function loadIncomingEquipCalls(){
 async function answerEquipCall(callId){
   if(!db||!user){alert("Please sign in before answering.");return;}
   const calleeId=user.id;
-  let media=null,pc=null;
+  let media=null,pc=null,callAccepted=false;
   try{
     const {data:row,error}=await db.from("call_sessions").select("*").eq("id",callId).single();if(error)throw error;
     if(user?.id!==calleeId||row.callee_id!==calleeId||row.status!=="ringing")throw new Error("This call is no longer available.");
@@ -3342,9 +3345,14 @@ async function answerEquipCall(callId){
     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
     if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const {error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId).eq("callee_id",calleeId);if(updateError)throw updateError;
+    callAccepted=true;
     if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     await subscribeToEquipCall(callId);await loadIncomingEquipCalls();
   }catch(err){
+    if(callAccepted&&user?.id===calleeId){
+      const {error:endError}=await db.from("call_sessions").update({status:"ended"}).eq("id",callId).eq("callee_id",calleeId);
+      if(endError)console.warn("Incomplete accepted call could not be closed:",endError.message);
+    }
     if(emCurrentCall?.userId===calleeId)await cleanupEquipCall();
     else{pc?.close();media?.getTracks().forEach(t=>t.stop());}
     alert("Could not answer call: "+(err?.message||"Please try again."));
