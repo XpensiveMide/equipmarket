@@ -2135,6 +2135,14 @@ db.auth.onAuthStateChange((_e,s)=>{
             const form=document.getElementById(id);
             if(form)form.reset();
           });
+          const sellerVerificationSubmit=document.getElementById("sellerVerificationSubmit");
+          if(sellerVerificationSubmit){sellerVerificationSubmit.disabled=false;sellerVerificationSubmit.textContent="Submit for verification";}
+          const buyerVerificationSubmit=document.getElementById("buyerVerificationSubmit");
+          if(buyerVerificationSubmit){buyerVerificationSubmit.disabled=false;buyerVerificationSubmit.textContent="Submit buyer verification";}
+          ["sellerVerificationMsg","buyerVerificationMsg"].forEach(id=>{
+            const message=document.getElementById(id);
+            if(message)message.textContent="";
+          });
           ["enquiryModal","reportModal"].forEach(id=>{
             document.getElementById(id)?.classList.remove("open");
           });
@@ -4258,7 +4266,7 @@ const listingData = {
     delete form.dataset.saving;
     if (submitButton) {
       submitButton.disabled = false;
-      submitButton.textContent = isEditing ? "Save changes" : "Publish listing";
+      submitButton.textContent = user?.id===listingOwnerId && isEditing ? "Save changes" : "Publish listing";
     }
   }
 });
