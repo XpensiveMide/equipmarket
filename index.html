@@ -2727,7 +2727,7 @@ async function viewSellerProfile(sellerId){
             <div class="qm-store-identity-copy">
               <h3>${safe(sellerName)}</h3>
               ${verifiedMarkup}
-              <p class="qm-store-subtitle">${safe(profile.seller_type||"Equipment seller")} · ${safe(location)}</p>
+              <p class="qm-store-subtitle">${safe(publicProfile.seller_type||"Equipment seller")} · ${safe(location)}</p>
             </div>
           </div>
 
@@ -2740,14 +2740,14 @@ async function viewSellerProfile(sellerId){
           <div class="qm-store-columns">
             <section class="qm-store-panel">
               <h3>About this business</h3>
-              <div class="qm-store-about">${safe(profile.bio||"This seller has not added a business description yet.")}</div>
+              <div class="qm-store-about">${safe(publicProfile.bio||"This seller has not added a business description yet.")}</div>
               ${websiteUrl?`<a class="qm-store-website" href="${safe(websiteUrl)}" target="_blank" rel="noopener noreferrer">↗ Visit business website</a>`:""}
               ${categories.length?`<div class="qm-store-categories">${categories.map(category=>`<span class="qm-store-category">${safe(category)}</span>`).join("")}</div>`:""}
             </section>
             <aside class="qm-store-panel">
               <h3>Seller trust & details</h3>
               <div class="qm-store-about">
-                <p><strong>Seller type:</strong> ${safe(profile.seller_type||"Seller")}</p>
+                <p><strong>Seller type:</strong> ${safe(publicProfile.seller_type||"Seller")}</p>
                 <p><strong>Business location:</strong> ${safe(location)}</p>
                 <p><strong>Marketplace status:</strong> ${isVerified?"Verified seller":"Profile available"}</p>
               </div>
