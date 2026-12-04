@@ -1739,7 +1739,7 @@ async function saveBuyerVerificationStatus(applicationId) {
     return;
   }
 
-  const { error } = await db
+  const { data: updated, error } = await db
     .from("buyer_verification_requests")
     .update({
       status: status,
@@ -1747,11 +1747,17 @@ async function saveBuyerVerificationStatus(applicationId) {
       reviewed_by: adminId,
       reviewed_at: new Date().toISOString()
     })
-    .eq("id", applicationId);
+    .eq("id", applicationId)
+    .select("id")
+    .maybeSingle();
 
   if(user?.id!==adminId||!isAdmin)return;
   if (error) {
     alert("Could not save buyer review: " + error.message);
+    return;
+  }
+  if (!updated) {
+    alert("No buyer application was updated. Refresh the admin queue and try again.");
     return;
   }
 
@@ -2797,11 +2803,21 @@ async function loadAdminReports(){
  }).join("");
 }
 async function saveReportStatus(reportId){
- if(!db||!user||!await checkAdminAccess()){alert("Admin access required.");return}
+ if(!db||!user){alert("Admin access required.");return}
+ const adminId=user.id;
+ if(!await checkAdminAccess()||user?.id!==adminId||!isAdmin){alert("Admin access required.");return}
  const select=document.getElementById("status-"+reportId);
  if(!select)return;
- const {error}=await db.from("listing_reports").update({status:select.value}).eq("id",reportId);
+ const nextStatus=select.value;
+ if(!["pending","reviewing","resolved","dismissed"].includes(nextStatus)){alert("Choose a valid report status.");return}
+ const {data:updated,error}=await db.from("listing_reports")
+  .update({status:nextStatus})
+  .eq("id",reportId)
+  .select("id")
+  .maybeSingle();
+ if(user?.id!==adminId||!isAdmin)return;
  if(error){alert("Could not update report: "+error.message);return}
+ if(!updated){alert("No report was updated. Refresh the admin queue and try again.");return}
  await loadAdminReports();
 }
 let messageLoadGeneration=0;
