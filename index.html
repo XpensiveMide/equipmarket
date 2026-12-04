@@ -2200,10 +2200,14 @@ db.auth.onAuthStateChange((event,s)=>{
             const field=document.getElementById(id);
             if(field)field.value="";
           });
-          ["sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm","authForm","passwordRecoveryForm"].forEach(id=>{
+          ["sellerProfileForm","sellerVerificationForm","buyerVerificationForm","newListing","enquiryForm","reportForm","authForm","passwordRecoveryForm"].forEach(id=>{
             const form=document.getElementById(id);
             if(form)form.reset();
           });
+          const profilePhotoInput=document.getElementById("profilePhoto");
+          if(profilePhotoInput){profilePhotoInput.value="";profilePhotoInput.dataset.remove="false";}
+          const profilePhotoPreview=document.getElementById("profilePhotoPreview");
+          if(profilePhotoPreview)profilePhotoPreview.textContent="EM";
           const sellerVerificationSubmit=document.getElementById("sellerVerificationSubmit");
           if(sellerVerificationSubmit){sellerVerificationSubmit.disabled=false;sellerVerificationSubmit.textContent="Submit for verification";}
           const buyerVerificationSubmit=document.getElementById("buyerVerificationSubmit");
