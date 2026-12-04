@@ -1934,11 +1934,16 @@ document.getElementById("authForm").addEventListener("submit",async e=>{
 
     if(result.error)throw result.error;
 
-    status.textContent=isSignup
-      ?"Check your email to confirm your account."
-      :"Signed in.";
-
-    if(!isSignup){
+    if(isSignup){
+      if(result.data?.session){
+        status.textContent="Your account has been created and you are signed in.";
+        closeAuth();
+        setTimeout(checkAdminAccess,0);
+      }else{
+        status.textContent="Your account has been created. Check your email to confirm your address before signing in.";
+      }
+    }else{
+      status.textContent="Signed in.";
       closeAuth();
       setTimeout(checkAdminAccess,0);
     }
