@@ -2131,6 +2131,7 @@ db.auth.onAuthStateChange((_e,s)=>{
         if(authGeneration!==authStateChangeGeneration)return;
         if(accountChanged){
           emCallStartGeneration++;
+          emCallAnswerGeneration++;
           emCallStarting=false;
           emCallAnswering.clear();
           emLocationStartGeneration++;
@@ -3081,6 +3082,7 @@ let emRecorder=null,emRecordingStream=null,emCurrentCall=null,emCallChannel=null
 let emCallAnswering=new Set();
 let emCallStarting=false;
 let emCallStartGeneration=0;
+let emCallAnswerGeneration=0;
 let emLocationLoadGeneration=0;
 let emLocationStarting=false;
 let emLocationStartGeneration=0;
@@ -3447,14 +3449,15 @@ async function answerEquipCall(callId){
   const calleeId=user.id;
   if(emCurrentCall||emCallStarting||emCallAnswering.size){alert("A call is already active or being connected. Please finish it first.");return;}
   emCallAnswering.add(callId);
+  const answerGeneration=emCallAnswerGeneration;
   let media=null,pc=null,callAccepted=false;
   try{
     const {data:row,error}=await db.from("call_sessions").select("*").eq("id",callId).single();if(error)throw error;
-    if(user?.id!==calleeId||row.callee_id!==calleeId||row.status!=="ringing")throw new Error("This call is no longer available.");
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||row.callee_id!==calleeId||row.status!=="ringing")throw new Error("This call is no longer available.");
     media=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});
-    if(user?.id!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration)throw new Error("Your account changed. The call was stopped.");
     const config=await rtcConfig();
-    if(user?.id!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration)throw new Error("Your account changed. The call was stopped.");
     pc=new RTCPeerConnection(config);media.getTracks().forEach(t=>pc.addTrack(t,media));
     const callState={pc,media,callId,role:"callee",userId:calleeId,listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
     emCurrentCall=callState;
@@ -3463,25 +3466,27 @@ async function answerEquipCall(callId){
     pc.onicecandidate=e=>{if(e.candidate&&user?.id===calleeId&&emCurrentCall===callState)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
     pc.onconnectionstatechange=()=>{if(user?.id===calleeId&&emCurrentCall===callState)setCallStatus("Call status: "+pc.connectionState)};
     await pc.setRemoteDescription(row.offer);
-    if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
-    if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const {data:acceptedRow,error:updateError}=await db.from("call_sessions").update({answer,status:"accepted"}).eq("id",callId).eq("callee_id",calleeId).eq("status","ringing").select("id").maybeSingle();
     if(updateError)throw updateError;
     if(!acceptedRow)throw new Error("This call was already answered, declined, or ended.");
     callAccepted=true;
-    if(user?.id!==calleeId||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
-    await subscribeToEquipCall(callId);await loadIncomingEquipCalls();
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
+    await subscribeToEquipCall(callId);
+    if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||emCurrentCall?.callId!==callId)throw new Error("Your account changed. The call was stopped.");
+    await loadIncomingEquipCalls();
   }catch(err){
     if(callAccepted&&user?.id===calleeId){
       const {error:endError}=await db.from("call_sessions").update({status:"ended"}).eq("id",callId).eq("callee_id",calleeId);
       if(endError)console.warn("Incomplete accepted call could not be closed:",endError.message);
     }
-    if(emCurrentCall?.userId===calleeId)await cleanupEquipCall();
+    if(emCurrentCall?.userId===calleeId&&emCurrentCall?.callId===callId)await cleanupEquipCall();
     else{pc?.close();media?.getTracks().forEach(t=>t.stop());}
-    alert("Could not answer call: "+(err?.message||"Please try again."));
+    if(answerGeneration===emCallAnswerGeneration)alert("Could not answer call: "+(err?.message||"Please try again."));
   }finally{
-    emCallAnswering.delete(callId);
+    if(answerGeneration===emCallAnswerGeneration)emCallAnswering.delete(callId);
   }
 }
 async function declineEquipCall(callId){
