@@ -2256,7 +2256,7 @@ db.auth.onAuthStateChange((event,s)=>{
           emLocationOwnerId=null;
           const previousCommChannel=emCommChannel;
           emCommChannel=null;
-          if(previousCommChannel){await db.removeChannel(previousCommChannel);}
+          if(previousCommChannel){try{await db.removeChannel(previousCommChannel);}catch(error){console.warn("Could not remove previous communication channel:",error?.message||error);}}
           if(authGeneration!==authStateChangeGeneration)return;
           currentSellerVerification=null;
           currentSellerVerificationUserId=null;
