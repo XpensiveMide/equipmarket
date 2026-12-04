@@ -4241,6 +4241,10 @@ const listingData = {
       editingListingId = createdListing.id;
     }
 
+    // Preserve the saved image set if private-location saving needs to be retried.
+    editingListingImageUrls = [...listingData.image_urls];
+    document.getElementById("listingPhotos").value = "";
+
     const savedListingId=isEditing?listingIdBeingEdited:editingListingId;
     const {error:privateLocationError}=await db.from("listing_private_locations").upsert({
       listing_id:savedListingId,
