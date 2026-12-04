@@ -1386,6 +1386,8 @@ async function loadBuyerVerification() {
   if (!data) {
     statusBox.textContent = "No buyer verification application submitted yet.";
     submit.disabled = false;
+    submit.textContent = "Submit buyer verification";
+    form.reset();
     form.style.display = "block";
     return;
   }
@@ -1402,6 +1404,10 @@ async function loadBuyerVerification() {
   } else {
     form.style.display = "block";
     submit.disabled = false;
+    submit.textContent = "Resubmit buyer verification";
+    document.getElementById("buyerFullName").value = data.full_name || "";
+    document.getElementById("buyerCountry").value = data.country || "";
+    document.getElementById("buyerPhone").value = data.phone || "";
   }
 }
 
