@@ -3665,8 +3665,6 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
   const privateProfile={
     user_id:activeUserId,
     phone:document.getElementById("profilePhone").value.trim(),
-    postal_code:document.getElementById("profilePostalCode")?.value.trim()||"",
-    location_address:document.getElementById("profileAddress")?.value.trim()||"",
     updated_at:new Date().toISOString()
   };
 
@@ -3686,6 +3684,18 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
       return;
     }
     publicProfileSaved=true;
+
+    const {data:existingPrivate,error:existingPrivateError}=await db.from("seller_profile_private")
+      .select("postal_code,location_address")
+      .eq("user_id",activeUserId)
+      .maybeSingle();
+    if(user?.id!==activeUserId)return;
+    if(existingPrivateError)throw existingPrivateError;
+
+    const postalField=document.getElementById("profilePostalCode");
+    const addressField=document.getElementById("profileAddress");
+    privateProfile.postal_code=postalField?postalField.value.trim():(existingPrivate?.postal_code||"");
+    privateProfile.location_address=addressField?addressField.value.trim():(existingPrivate?.location_address||"");
 
     const {error:privateError}=await db.from("seller_profile_private")
       .upsert(privateProfile,{onConflict:"user_id"});
