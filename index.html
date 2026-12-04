@@ -3857,7 +3857,6 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
         ? "Your public seller profile was saved, but private contact details could not be saved: "+(error?.message||"Please try again.")
         : "Could not save your seller profile: "+(error?.message||"Please try again.");
     }
-  }
   }finally{
     delete form.dataset.saving;
     if(saveButton)saveButton.disabled=false;
