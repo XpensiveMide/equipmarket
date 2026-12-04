@@ -48,5 +48,5 @@ ON public.message_attachments TO authenticated;
 
 GRANT INSERT (listing_id,owner_id,recipient_id,latitude,longitude,accuracy,expires_at)
 ON public.location_shares TO authenticated;
-GRANT UPDATE (latitude,longitude,accuracy,expires_at)
+GRANT UPDATE (listing_id,owner_id,recipient_id,latitude,longitude,accuracy,expires_at)
 ON public.location_shares TO authenticated;
