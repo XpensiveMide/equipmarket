@@ -3802,10 +3802,47 @@ async function loadMine(){
         <b>${safe(x.title)}</b><br>
         ${safe(x.price)} ${safe(x.currency||"")} · ${safe(x.status)}
         <button class="secondary" onclick="editListing('${x.id}')">Edit</button>
-        <button class="secondary" onclick="removeListing('${x.id}')">Delete</button>
+        <button class="secondary" onclick="setListingStatus(this,'${x.id}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Deactivate":"Reactivate"}</button>
       </p>
     `).join("") :
     "You have not published any listings yet.";
+}
+
+async function setListingStatus(button,id,nextStatus){
+  if(!db||!user){alert("Please sign in to manage your listings.");return;}
+  if(!id||!["active","inactive"].includes(nextStatus)){alert("Invalid listing status.");return;}
+  const ownerId=user.id;
+  const action=nextStatus==="inactive"?"deactivate":"reactivate";
+  if(!confirm(nextStatus==="inactive"
+    ?"Deactivate this listing? It will disappear from public search, but its enquiries, messages and photos will be preserved."
+    :"Reactivate this listing so buyers can find it again?"))return;
+  const originalText=button?.textContent||"";
+  if(button){button.disabled=true;button.textContent="Saving...";}
+  try{
+    const {data,error}=await db.from("listings")
+      .update({status:nextStatus})
+      .eq("id",id)
+      .eq("seller_id",ownerId)
+      .select("id")
+      .maybeSingle();
+    if(user?.id!==ownerId)return;
+    if(error)throw error;
+    if(!data){alert("No listing was updated. Refresh your dashboard and try again.");return;}
+    try{
+      await Promise.all([loadMine(),loadListings()]);
+      if(user?.id===ownerId)alert(nextStatus==="inactive"
+        ?"Listing deactivated. Its messages and photos have been kept."
+        :"Listing reactivated successfully.");
+    }catch(refreshError){
+      console.error("Listing status saved, but refresh failed:",refreshError);
+      if(user?.id===ownerId)alert("Listing status saved, but the dashboard could not refresh. Please reload the page.");
+    }
+  }catch(error){
+    console.error("Listing status update failed:",error);
+    if(user?.id===ownerId)alert("Could not "+action+" this listing: "+(error?.message||"Please try again."));
+  }finally{
+    if(button){button.disabled=false;button.textContent=originalText;}
+  }
 }
 
 
