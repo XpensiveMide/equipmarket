@@ -2560,7 +2560,7 @@ function render(items){
         `:""}
 
         <button onclick="viewSellerProfile('${x.seller_id}')">View Seller Profile</button>
-        <button onclick="enquire('${x.id}')">Enquire</button>
+        ${user?.id!==x.seller_id?`<button onclick="enquire('${x.id}')">Enquire</button>`:""}
         <button class="report-button" onclick="openReport('${x.id}',this)">Report listing</button>
       </div>
     </article>`;
@@ -2709,7 +2709,7 @@ async function viewSellerProfile(sellerId){
                 ? rentalPrices.map(([label,value])=>`<div>${label}: ${safe(x.currency||"")} ${safe(value)}</div>`).join("")
                 : "<div>Contact seller for rental rates</div>"}
             </div>`:""}
-          <button type="button" onclick="enquire('${safe(x.id)}')">Enquire about this equipment</button>
+          ${user?.id!==x.seller_id?`<button type="button" onclick="enquire('${safe(x.id)}')">Enquire about this equipment</button>`:""}
           ${user?.id!==x.seller_id?`<button type="button" class="report-button" onclick="openReport('${safe(x.id)}',this)">Report listing</button>`:""}
         </div>
       </article>`;
