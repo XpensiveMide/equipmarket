@@ -3577,7 +3577,7 @@ async function sendEquipSignal(type,payload){
   if(error)throw error;
   if(user?.id!==callUserId||emCurrentCall!==callState)return;
 }
-async function subscribeToEquipCall(callId){
+async async function subscribeToEquipCall(callId){
   const callState=emCurrentCall;
   const callUserId=callState?.userId;
   if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
