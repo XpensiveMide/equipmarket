@@ -3690,12 +3690,22 @@ async function declineEquipCall(callId){
 }
 async function endEquipCall(){
   const activeCall=emCurrentCall;
+  if(!activeCall&&!emCallStarting&&!emCallAnswering.size){await cleanupEquipCall();return;}
+  // Invalidate any permission, offer, answer, or subscription work still in flight.
+  emCallStartGeneration++;
+  emCallAnswerGeneration++;
+  emCallStarting=false;
+  emCallAnswering.clear();
   if(!activeCall){await cleanupEquipCall();return;}
   const callUserId=activeCall.userId;
   if(!db||!callUserId||user?.id!==callUserId){await cleanupEquipCall();return;}
-  const {error}=await db.from("call_sessions").update({status:"ended"}).eq("id",activeCall.callId).or("caller_id.eq."+callUserId+",callee_id.eq."+callUserId);
-  if(user?.id!==callUserId||emCurrentCall!==activeCall)return;
-  if(error)console.warn("Could not end call:",error.message);
+  // A caller can hang up before the call row has been created. The generation
+  // change above makes the pending setup close its row if the insert completes.
+  if(activeCall.callId){
+    const {error}=await db.from("call_sessions").update({status:"ended"}).eq("id",activeCall.callId).or("caller_id.eq."+callUserId+",callee_id.eq."+callUserId);
+    if(user?.id!==callUserId||emCurrentCall!==activeCall)return;
+    if(error)console.warn("Could not end call:",error.message);
+  }
   await cleanupEquipCall();
 }
 async function cleanupEquipCall(){
