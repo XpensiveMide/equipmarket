@@ -1932,7 +1932,11 @@ document.getElementById("passwordRecoveryForm").addEventListener("submit",async 
     const {error}=await db.auth.updateUser({password:values.password});
     if(error)throw error;
     form.reset();
-    await db.auth.signOut();
+    const {error:signOutError}=await db.auth.signOut();
+    if(signOutError){
+      status.textContent="Your password was updated, but we could not sign you out. Please use Log out, then sign in again.";
+      return;
+    }
     document.getElementById("passwordRecoveryModal").classList.remove("open");
     signup=false;
     document.getElementById("authTitle").textContent="Sign in";
