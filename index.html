@@ -1831,72 +1831,49 @@ async function saveBuyerVerificationStatus(applicationId) {
 }
 
 async function openVerificationDocument(applicationId){
- const documentWindow=window.open("about:blank","_blank");
- if(!documentWindow){alert("Allow pop-ups for EquipMarket to view private verification documents.");return}
- if(!db||!user){
-  documentWindow.close();alert("Authorized admin access is required.");return;
+ let documentWindow=null,adminId=null;
+ try{
+  documentWindow=window.open("about:blank","_blank");
+  if(!documentWindow){alert("Allow pop-ups for EquipMarket to view private verification documents.");return}
+  if(!db||!user){documentWindow.close();alert("Authorized admin access is required.");return}
+  adminId=user.id;
+  if(!await checkAdminAccess()||user?.id!==adminId||!isAdmin){documentWindow.close();alert("Authorized admin access is required.");return}
+  const {data,error}=await db.from("seller_verifications").select("document_path").eq("id",applicationId).single();
+  if(user?.id!==adminId||!isAdmin){documentWindow.close();return}
+  if(error||!data?.document_path){documentWindow.close();alert("Could not find the submitted document.");return}
+  const {data:linkData,error:linkError}=await db.storage.from(VERIFICATION_BUCKET).createSignedUrl(data.document_path,300);
+  if(user?.id!==adminId||!isAdmin){documentWindow.close();return}
+  if(linkError||!linkData?.signedUrl){documentWindow.close();alert("Could not open document: "+(linkError?.message||"Signed link unavailable."));return}
+  documentWindow.location.href=linkData.signedUrl;
+ }catch(error){
+  try{if(documentWindow&&!documentWindow.closed)documentWindow.close()}catch(closeError){}
+  if(adminId&&user?.id!==adminId)return;
+  console.error("Seller verification document could not be opened:",error?.message||error);
+  alert("Could not open the private document. Check your connection and try again.");
  }
- const adminId=user.id;
- if(!await checkAdminAccess()||user?.id!==adminId){
-  documentWindow.close();alert("Authorized admin access is required.");return;
- }
- const {data,error}=await db.from("seller_verifications").select("document_path").eq("id",applicationId).single();
- if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
- if(error||!data?.document_path){
-  documentWindow.close();alert("Could not find the submitted document.");return;
- }
- const {data:linkData,error:linkError}=await db.storage.from(VERIFICATION_BUCKET).createSignedUrl(data.document_path,300);
- if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
- if(linkError||!linkData?.signedUrl){
-  documentWindow.close();alert("Could not open document: "+(linkError?.message||"Signed link unavailable."));return;
- }
- documentWindow.location.href=linkData.signedUrl;
 }
 
 async function openBuyerVerificationDocument(applicationId) {
-  const documentWindow = window.open("about:blank", "_blank");
-  if (!documentWindow) {
-    alert("Allow pop-ups for EquipMarket to view private verification documents.");
-    return;
-  }
-
-  if (!db || !user) {
-    documentWindow.close();
-    alert("Authorized admin access is required.");
-    return;
-  }
-  const adminId=user.id;
-  if(!await checkAdminAccess()||user?.id!==adminId){
-    documentWindow.close();
-    alert("Authorized admin access is required.");
-    return;
-  }
-
-  const { data, error } = await db
-    .from("buyer_verification_requests")
-    .select("document_path")
-    .eq("id", applicationId)
-    .single();
-
-  if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
-  if (error || !data?.document_path) {
-    documentWindow.close();
-    alert("Could not find the buyer's submitted document.");
-    return;
-  }
-
-  const { data: linkData, error: linkError } = await db.storage
-    .from(BUYER_VERIFICATION_BUCKET)
-    .createSignedUrl(data.document_path, 300);
-
-  if(user?.id!==adminId||!isAdmin){documentWindow.close();return;}
-  if (linkError || !linkData?.signedUrl) {
-    documentWindow.close();
-    alert("Could not open document: " + (linkError?.message || "Signed link unavailable."));
-    return;
-  }
-
-  documentWindow.location.href = linkData.signedUrl;
+ let documentWindow=null,adminId=null;
+ try{
+  documentWindow=window.open("about:blank","_blank");
+  if(!documentWindow){alert("Allow pop-ups for EquipMarket to view private verification documents.");return}
+  if(!db||!user){documentWindow.close();alert("Authorized admin access is required.");return}
+  adminId=user.id;
+  if(!await checkAdminAccess()||user?.id!==adminId||!isAdmin){documentWindow.close();alert("Authorized admin access is required.");return}
+  const {data,error}=await db.from("buyer_verification_requests").select("document_path").eq("id",applicationId).single();
+  if(user?.id!==adminId||!isAdmin){documentWindow.close();return}
+  if(error||!data?.document_path){documentWindow.close();alert("Could not find the buyer's submitted document.");return}
+  const {data:linkData,error:linkError}=await db.storage.from(BUYER_VERIFICATION_BUCKET).createSignedUrl(data.document_path,300);
+  if(user?.id!==adminId||!isAdmin){documentWindow.close();return}
+  if(linkError||!linkData?.signedUrl){documentWindow.close();alert("Could not open document: "+(linkError?.message||"Signed link unavailable."));return}
+  documentWindow.location.href=linkData.signedUrl;
+ }catch(error){
+  try{if(documentWindow&&!documentWindow.closed)documentWindow.close()}catch(closeError){}
+  if(adminId&&user?.id!==adminId)return;
+  console.error("Buyer verification document could not be opened:",error?.message||error);
+  alert("Could not open the private document. Check your connection and try again.");
+ }
 }
 
 async function saveVerificationStatus(applicationId){
