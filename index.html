@@ -3512,7 +3512,12 @@ async function startEquipCall(listingId,recipientId,callType){
     setupCallMedia(callType);
     pc.ontrack=e=>{if(user?.id!==callerId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
     pc.onicecandidate=e=>{if(!e.candidate||user?.id!==callerId||emCurrentCall!==callState)return;const candidate=e.candidate.toJSON();if(callState.callId)sendEquipSignal("ice",candidate).catch(console.error);else callState.pendingIce.push(candidate)};
-    pc.onconnectionstatechange=()=>{if(user?.id!==callerId||emCurrentCall!==callState)return;if(pc.connectionState==="connected"&&callState.ringTimeout){clearTimeout(callState.ringTimeout);callState.ringTimeout=null;}setCallStatus("Call status: "+pc.connectionState)};
+    pc.onconnectionstatechange=()=>{
+      if(user?.id!==callerId||emCurrentCall!==callState)return;
+      if(pc.connectionState==="connected"&&callState.ringTimeout){clearTimeout(callState.ringTimeout);callState.ringTimeout=null;}
+      if(pc.connectionState==="failed"){failEquipCallConnection(callState);return;}
+      setCallStatus("Call status: "+pc.connectionState);
+    };
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. The call was stopped.");
     const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:callerId,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
@@ -3644,6 +3649,31 @@ async function subscribeToEquipCall(callId){
   emCallChannel=channel;
   await syncExistingEquipSignals(callId);
 }
+async function failEquipCallConnection(callState){
+  if(!callState||emCurrentCall!==callState||user?.id!==callState.userId||callState.pc?.connectionState!=="failed")return;
+  const callUserId=callState.userId;
+  const callId=callState.callId;
+  // Stop pending offer/answer work so it cannot revive a failed session.
+  if(callState.role==="caller"){
+    emCallStartGeneration++;
+    emCallStarting=false;
+  }else{
+    emCallAnswerGeneration++;
+    if(callId)emCallAnswering.delete(callId);
+  }
+  setCallStatus("Connection failed. Ending call...");
+  if(!callId){
+    await cleanupEquipCall();
+    return;
+  }
+  const {error}=await db.from("call_sessions").update({status:"ended"})
+    .eq("id",callId).or("caller_id.eq."+callUserId+",callee_id.eq."+callUserId)
+    .in("status",["ringing","accepted"]);
+  if(error)console.warn("Failed call could not be closed in the database:",error.message);
+  if(user?.id!==callUserId||emCurrentCall!==callState)return;
+  setCallStatus("Call connection failed.");
+  scheduleEquipCallCleanup(callState,callUserId,callId);
+}
 function scheduleEquipCallCleanup(callState,callUserId,callId){
   if(callState.terminalCleanupTimer)clearTimeout(callState.terminalCleanupTimer);
   callState.terminalCleanupTimer=setTimeout(()=>{
@@ -3726,7 +3756,11 @@ async function answerEquipCall(callId){
     setupCallMedia(row.call_type);
     pc.ontrack=e=>{if(user?.id!==calleeId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
     pc.onicecandidate=e=>{if(e.candidate&&user?.id===calleeId&&emCurrentCall===callState)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
-    pc.onconnectionstatechange=()=>{if(user?.id!==calleeId||emCurrentCall!==callState)return;setCallStatus("Call status: "+pc.connectionState)};
+    pc.onconnectionstatechange=()=>{
+      if(user?.id!==calleeId||emCurrentCall!==callState)return;
+      if(pc.connectionState==="failed"){failEquipCallConnection(callState);return;}
+      setCallStatus("Call status: "+pc.connectionState);
+    };
     await pc.setRemoteDescription(row.offer);
     if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
