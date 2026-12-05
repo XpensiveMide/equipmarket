@@ -3677,7 +3677,16 @@ async function loadIncomingEquipCalls(){
   const loadGeneration=++emIncomingCallsLoadGeneration;
   if(!db||!user)return;
   const activeUserId=user.id;
-  const {data,error}=await db.from("call_sessions").select("id,listing_id,caller_id,call_type,created_at").eq("callee_id",activeUserId).eq("status","ringing").order("created_at",{ascending:false}).limit(5);
+  // Calls normally ring for 45 seconds. Keep a 15-second safety margin for
+  // delayed browser timers, then close abandoned ringing rows for this callee.
+  const incomingCallCutoff=new Date(Date.now()-60000).toISOString();
+  const {error:staleCallError}=await db.from("call_sessions").update({status:"ended"})
+    .eq("callee_id",activeUserId).eq("status","ringing").lt("created_at",incomingCallCutoff);
+  if(user?.id!==activeUserId||loadGeneration!==emIncomingCallsLoadGeneration)return;
+  if(staleCallError)console.warn("Stale incoming calls could not be closed:",staleCallError.message);
+  const {data,error}=await db.from("call_sessions").select("id,listing_id,caller_id,call_type,created_at")
+    .eq("callee_id",activeUserId).eq("status","ringing").gte("created_at",incomingCallCutoff)
+    .order("created_at",{ascending:false}).limit(5);
   if(user?.id!==activeUserId||loadGeneration!==emIncomingCallsLoadGeneration)return;
   if(error){console.warn("Incoming calls unavailable:",error.message);return;}
   const box=document.getElementById("messageInbox");if(!box)return;
