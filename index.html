@@ -1928,6 +1928,7 @@ document.getElementById("passwordRecoveryForm").addEventListener("submit",async 
   submit.disabled=true;
   status.textContent="Updating your password...";
   try{
+    if(!await revokeLocationBeforeSessionChange(status))return;
     const {error}=await db.auth.updateUser({password:values.password});
     if(error)throw error;
     form.reset();
@@ -1945,6 +1946,20 @@ document.getElementById("passwordRecoveryForm").addEventListener("submit",async 
     submit.disabled=false;
   }
 });
+
+async function revokeLocationBeforeSessionChange(statusElement){
+  if(!emLocationShareId||emLocationOwnerId!==user?.id)return true;
+  try{
+    const revoked=await stopEquipLiveLocation();
+    if(revoked)return true;
+    if(statusElement)statusElement.textContent="Your location tracking has stopped on this device, but the server has not confirmed revocation. Please retry stopping location sharing before changing accounts or signing out.";
+    return false;
+  }catch(error){
+    console.warn("Could not revoke live location before account change:",error?.message||error);
+    if(statusElement)statusElement.textContent="Could not confirm that your live location was revoked. Please check your connection and retry stopping location sharing before changing accounts.";
+    return false;
+  }
+}
 
 async function requireLogin(){
   if(!user){
@@ -1997,6 +2012,9 @@ document.getElementById("authForm").addEventListener("submit",async e=>{
   status.textContent=isSignup?"Creating your account...":"Signing in...";
 
   try{
+    const currentEmail=String(user?.email||"").trim().toLowerCase();
+    const requestedEmail=String(formValues.email||"").trim().toLowerCase();
+    if(user&&currentEmail!==requestedEmail&&!await revokeLocationBeforeSessionChange(status))return;
     const result=isSignup
       ? await db.auth.signUp({email:formValues.email,password:formValues.password})
       : await db.auth.signInWithPassword({email:formValues.email,password:formValues.password});
