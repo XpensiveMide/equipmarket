@@ -3511,7 +3511,7 @@ async function startEquipCall(listingId,recipientId,callType){
     emCurrentCall=callState;
     setupCallMedia(callType);
     pc.ontrack=e=>{if(user?.id!==callerId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
-    pc.onicecandidate=e=>{if(!e.candidate||user?.id!==callerId||emCurrentCall!==callState)return;const candidate=e.candidate.toJSON();if(callState.callId)sendEquipSignal("ice",candidate).catch(console.error);else callState.pendingIce.push(candidate)};
+    pc.onicecandidate=e=>{if(!e.candidate||user?.id!==callerId||emCurrentCall!==callState)return;queueEquipLocalIce(callState,e.candidate.toJSON())};
     pc.onconnectionstatechange=()=>{
       if(user?.id!==callerId||emCurrentCall!==callState)return;
       if(pc.connectionState==="connected"&&callState.ringTimeout){clearTimeout(callState.ringTimeout);callState.ringTimeout=null;}
@@ -3542,7 +3542,7 @@ async function startEquipCall(listingId,recipientId,callType){
     },45000);
     await subscribeToEquipCall(row.id);
     if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. The call was stopped.");
-    for(const candidate of callState.pendingIce.splice(0)){if(user?.id!==callerId||emCurrentCall!==callState)throw new Error("Your call session changed.");await sendEquipSignal("ice",candidate);}
+    await flushEquipLocalIce(callState);
     await syncEquipCallState(row.id);
     setCallStatus("Calling the other participant...");
   }catch(err){
@@ -3572,10 +3572,37 @@ async function sendEquipSignal(type,payload){
   const callState=emCurrentCall;
   const callId=callState?.callId;
   const callUserId=callState?.userId;
-  if(!callId||!callUserId||user?.id!==callUserId||emCurrentCall!==callState)return;
+  if(!callId||!callUserId||user?.id!==callUserId||emCurrentCall!==callState)throw new Error("Call session is no longer active.");
   const {error}=await db.from("call_signals").insert({call_id:callId,sender_id:callUserId,signal_type:type,payload});
   if(error)throw error;
+  if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)throw new Error("Call session changed while sending a signal.");
+}
+async function flushEquipLocalIce(callState){
+  if(!callState||!Array.isArray(callState.pendingIce)||callState.sendingLocalIce||!callState.callId)return;
+  const callUserId=callState.userId,callId=callState.callId;
   if(user?.id!==callUserId||emCurrentCall!==callState)return;
+  callState.sendingLocalIce=true;
+  try{
+    while(callState.pendingIce.length){
+      if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+      const candidate=callState.pendingIce[0];
+      try{
+        await sendEquipSignal("ice",candidate);
+        if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+        callState.pendingIce.shift();
+      }catch(error){
+        console.warn("Outgoing ICE candidate remains queued for retry.",error);
+        return;
+      }
+    }
+  }finally{
+    if(emCurrentCall===callState)callState.sendingLocalIce=false;
+  }
+}
+function queueEquipLocalIce(callState,candidate){
+  if(!callState||!candidate||emCurrentCall!==callState||user?.id!==callState.userId)return;
+  callState.pendingIce.push(candidate);
+  if(callState.callId)flushEquipLocalIce(callState);
 }
 async function subscribeToEquipCall(callId){
   const callState=emCurrentCall;
@@ -3705,6 +3732,8 @@ async function syncEquipCallState(callId){
   if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
   const {data,error}=await db.from("call_sessions").select("status,answer").eq("id",callId).maybeSingle();
   if(error||!data||user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+  await flushEquipLocalIce(callState);
+  if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
   await applyPendingEquipIce(callState,callUserId,callId);
   if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
   if(data.status==="declined"||data.status==="ended"||data.status==="missed"){
@@ -3774,11 +3803,11 @@ async function answerEquipCall(callId){
     const config=await rtcConfig();
     if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration)throw new Error("Your account changed. The call was stopped.");
     pc=new RTCPeerConnection(config);media.getTracks().forEach(t=>pc.addTrack(t,media));
-    const callState={pc,media,callId,role:"callee",userId:calleeId,listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingRemoteIce:[],seenSignals:new Set()};
+    const callState={pc,media,callId,role:"callee",userId:calleeId,listingId:row.listing_id,recipientId:row.caller_id,callType:row.call_type,pendingIce:[],pendingRemoteIce:[],seenSignals:new Set()};
     emCurrentCall=callState;
     setupCallMedia(row.call_type);
     pc.ontrack=e=>{if(user?.id!==calleeId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
-    pc.onicecandidate=e=>{if(e.candidate&&user?.id===calleeId&&emCurrentCall===callState)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
+    pc.onicecandidate=e=>{if(e.candidate&&user?.id===calleeId&&emCurrentCall===callState)queueEquipLocalIce(callState,e.candidate.toJSON())};
     pc.onconnectionstatechange=()=>{
       if(user?.id!==calleeId||emCurrentCall!==callState)return;
       if(pc.connectionState==="failed"){failEquipCallConnection(callState);return;}
