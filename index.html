@@ -4273,13 +4273,12 @@ async function setListingStatus(button,id,nextStatus){
   if(!id||!["active","inactive"].includes(nextStatus)){alert("Invalid listing status.");return;}
   const ownerId=user.id;
   if(button?.dataset.saving==="true")return;
-  if(button){button.dataset.saving="true";}
   const action=nextStatus==="inactive"?"deactivate":"reactivate";
   if(!confirm(nextStatus==="inactive"
     ?"Deactivate this listing? It will disappear from public search, but its enquiries, messages and photos will be preserved."
     :"Reactivate this listing so buyers can find it again?"))return;
   const originalText=button?.textContent||"";
-  if(button){button.disabled=true;button.textContent="Saving...";}
+  if(button){button.dataset.saving="true";button.disabled=true;button.textContent="Saving...";}
   try{
     const {data,error}=await db.from("listings")
       .update({status:nextStatus})
