@@ -4260,7 +4260,9 @@ async function loadMine(){
         <b>${safe(x.title)}</b><br>
         ${safe(x.price)} ${safe(x.currency||"")} · ${safe(x.status)}
         <button class="secondary" onclick="editListing('${x.id}')">Edit</button>
-        <button class="secondary" onclick="setListingStatus(this,'${x.id}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Deactivate":"Reactivate"}</button>
+        ${x.status==="active" ? `<button class="secondary" onclick="setListingStatus(this,'${x.id}','inactive')">Deactivate</button>` :
+          x.status==="inactive" ? `<button class="secondary" onclick="setListingStatus(this,'${x.id}','active')">Reactivate</button>` :
+          `<span class="tag">${safe(x.status)} — managed by review</span>`}
       </p>
     `).join("") :
     "You have not published any listings yet.";
@@ -4270,6 +4272,8 @@ async function setListingStatus(button,id,nextStatus){
   if(!db||!user){alert("Please sign in to manage your listings.");return;}
   if(!id||!["active","inactive"].includes(nextStatus)){alert("Invalid listing status.");return;}
   const ownerId=user.id;
+  if(button?.dataset.saving==="true")return;
+  if(button){button.dataset.saving="true";}
   const action=nextStatus==="inactive"?"deactivate":"reactivate";
   if(!confirm(nextStatus==="inactive"
     ?"Deactivate this listing? It will disappear from public search, but its enquiries, messages and photos will be preserved."
@@ -4299,7 +4303,7 @@ async function setListingStatus(button,id,nextStatus){
     console.error("Listing status update failed:",error);
     if(user?.id===ownerId)alert("Could not "+action+" this listing: "+(error?.message||"Please try again."));
   }finally{
-    if(button){button.disabled=false;button.textContent=originalText;}
+    if(button){button.disabled=false;button.textContent=originalText;delete button.dataset.saving;}
   }
 }
 
