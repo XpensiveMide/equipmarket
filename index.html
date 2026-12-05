@@ -3336,8 +3336,9 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     return;
   }
   const recordingUserId=user.id;
+  let stream=null;
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
     if(user?.id!==recordingUserId){stream.getTracks().forEach(t=>t.stop());throw new Error("Your account changed. Please start recording again.");}
     emRecordingStream=stream;
     const recordingChunks=[];
@@ -3412,8 +3413,10 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     },300000);
   }catch(err){
     stopEquipRecordingVisual(button);
-    emRecordingStream?.getTracks().forEach(t=>t.stop());
-    emRecordingStream=null;
+    // A permission request can resolve after an account switch. Only clean up
+    // the stream created by this request; never stop a newer account's stream.
+    stream?.getTracks().forEach(t=>t.stop());
+    if(stream&&emRecordingStream===stream)emRecordingStream=null;
     if(user?.id===recordingUserId)alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));
   }
 }
