@@ -3473,7 +3473,7 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
     if(user?.id===recordingUserId)alert("Microphone permission is required: "+(err?.message||"Please allow microphone access."));
   }
 }
-async function rtcConfig(){
+async async function rtcConfig(){
   const fallback={iceServers:[...EM_RTC_CONFIG.iceServers,...EM_TURN_SERVERS]};
   if(!db||!user)return fallback;
   try{
@@ -3492,7 +3492,7 @@ async function rtcConfig(){
     return fallback;
   }
 }
-async function startEquipCall(listingId,recipientId,callType){
+async async function startEquipCall(listingId,recipientId,callType){
   if(!db||!user){alert("Please sign in before calling.");return;}
   if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia){alert("Calling is not supported in this browser.");return;}
   if(emCurrentCall||emCallStarting||emCallAnswering.size){alert("A call is already active or being connected. Please finish it first.");return;}
@@ -3577,7 +3577,7 @@ async function sendEquipSignal(type,payload){
   if(error)throw error;
   if(user?.id!==callUserId||emCurrentCall!==callState)return;
 }
-async async function subscribeToEquipCall(callId){
+async function subscribeToEquipCall(callId){
   const callState=emCurrentCall;
   const callUserId=callState?.userId;
   if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
@@ -3684,7 +3684,7 @@ function scheduleEquipCallCleanup(callState,callUserId,callId){
     if(user?.id===callUserId&&emCurrentCall===callState&&callState.callId===callId)cleanupEquipCall();
   },900);
 }
-async function applyPendingEquipIce(callState,callUserId,callId){
+async async function applyPendingEquipIce(callState,callUserId,callId){
   if(!callState?.pc?.remoteDescription||!Array.isArray(callState.pendingRemoteIce))return;
   const pending=callState.pendingRemoteIce.splice(0);
   for(let i=0;i<pending.length;i++){
@@ -3699,7 +3699,7 @@ async function applyPendingEquipIce(callState,callUserId,callId){
     }
   }
 }
-async function syncEquipCallState(callId){
+async async function syncEquipCallState(callId){
   const callState=emCurrentCall;
   const callUserId=callState?.userId;
   if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
@@ -3739,7 +3739,7 @@ async function syncExistingEquipSignals(callId){
     }
   }
 }
-async function loadIncomingEquipCalls(){
+async async function loadIncomingEquipCalls(){
   const loadGeneration=++emIncomingCallsLoadGeneration;
   if(!db||!user)return;
   const activeUserId=user.id;
