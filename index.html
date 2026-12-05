@@ -3414,11 +3414,11 @@ async function loadMessages(){
                 </div>
                 <audio class="em-voice-audio" preload="none" data-storage-path="${safe(a.storage_path)}"></audio>
                 ${renderMessageLanguageSelect()}
-                <div class="em-translate-controls"><select class="em-translate-language" aria-label="Choose translation language" title="Choose translation language" onchange="this.closest('.em-voice-card').querySelector('.em-translate-button').textContent='Translate to '+(emLanguageNames[this.value]||this.value)"><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="de">German</option><option value="it">Italian</option><option value="ar">Arabic</option><option value="zh">Chinese</option><option value="ko">Korean</option></select><button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}','${safe(a.id)}')">Transcribe & translate</button></div>
+                <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}','${safe(a.id)}')">Transcribe & translate</button>
                 <div class="em-translation-result" hidden aria-live="polite"></div>
               </div>`).join(""):`<div class="em-message-text"><p>${safe(m.message)}</p></div>
               ${renderMessageLanguageSelect()}
-              <div class="em-translate-controls"><select class="em-translate-language" aria-label="Choose translation language" title="Choose translation language" onchange="this.closest('.message-bubble').querySelector('.em-translate-button').textContent='Translate to '+(emLanguageNames[this.value]||this.value)"><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="de">German</option><option value="it">Italian</option><option value="ar">Arabic</option><option value="zh">Chinese</option><option value="ko">Korean</option></select><button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}')">Translate</button></div>
+              <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}')">Translate</button>
               <div class="em-translation-result" hidden aria-live="polite"></div>`}
               <div class="message-time">${safe(stamp)}</div>
             </div>
