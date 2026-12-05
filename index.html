@@ -3616,7 +3616,7 @@ async function subscribeToEquipCall(callId){
         return;
       }
       if(status!=="CHANNEL_ERROR"&&status!=="TIMED_OUT"&&status!=="CLOSED")return;
-      if(callState.realtimeRetrying||callState.realtimeRetryTimer)return;
+      if(callState.realtimeRetryTimer)return;
       console.warn("Call signaling channel interrupted:",status,error?.message||"");
       setCallStatus("Call signaling interrupted. Reconnecting...");
       const retryDelay=Math.min(15000,1500*Math.pow(2,Math.min(callState.realtimeRetryCount||0,4)));
