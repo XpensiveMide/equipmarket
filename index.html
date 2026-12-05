@@ -4170,42 +4170,56 @@ async function loadSellerProfile(){
   const loadGeneration=++sellerProfileLoadGeneration;
   if(!db||!user)return;
   const activeUserId=user.id;
-  await locationReady;
-  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
+  const status=document.getElementById("profileStatus");
+  try{
+    await locationReady;
+    if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
 
-  const {data,error}=await db.from("profiles")
-    .select("business_name,seller_type,country,state,city,website,bio,avatar_url")
-    .eq("id",activeUserId)
-    .maybeSingle();
+    const {data,error}=await db.from("profiles")
+      .select("business_name,seller_type,country,state,city,website,bio,avatar_url")
+      .eq("id",activeUserId)
+      .maybeSingle();
 
-  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
-  if(error){
-    console.error("Profile loading error:",error.message);
-    document.getElementById("profileStatus").textContent="Could not load your public profile: "+error.message;
-    return;
+    if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
+    if(error)throw error;
+    if(!data){
+      if(status)status.textContent="Your public profile has not been created yet. Complete the form and save it to create one.";
+      return;
+    }
+
+    let privateData=null;
+    try{
+      const result=await db.from("seller_profile_private")
+        .select("phone,postal_code,location_address")
+        .eq("user_id",activeUserId)
+        .maybeSingle();
+      if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
+      if(result.error)console.warn("Private profile details could not be loaded:",result.error.message);
+      else privateData=result.data;
+    }catch(privateLoadError){
+      if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
+      console.warn("Private profile details request failed:",privateLoadError?.message||privateLoadError);
+    }
+
+    const profileData={...data,...(privateData||{})};
+    document.getElementById("profileBusinessName").value=profileData.business_name||"";
+    document.getElementById("profileSellerType").value=profileData.seller_type||"Individual";
+    await setLocationValues("profile",profileData);
+    if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
+    document.getElementById("profilePhone").value=profileData.phone||"";
+    document.getElementById("profileWebsite").value=profileData.website||"";
+    document.getElementById("profileBio").value=profileData.bio||"";
+    const photoPreview=document.getElementById("profilePhotoPreview");
+    const photoUrl=safeHttpUrl(profileData.avatar_url);
+    if(photoPreview)photoPreview.innerHTML=photoUrl? `<img src="${safe(photoUrl)}" alt="Current business profile photo">`:"EM";
+    const photoInput=document.getElementById("profilePhoto");
+    if(photoInput){photoInput.value="";photoInput.dataset.remove="false";}
+    if(status)status.textContent=privateData? "Profile details loaded.":"Public profile loaded. Some private contact details could not be loaded; you can still update your profile.";
+  }catch(loadError){
+    if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
+    console.error("Seller profile loading failed:",loadError?.message||loadError);
+    if(status)status.textContent="Could not load your profile. Check your connection and try again.";
   }
-  if(!data)return;
-
-  const {data:privateData,error:privateError}=await db.from("seller_profile_private")
-    .select("phone,postal_code,location_address")
-    .eq("user_id",activeUserId)
-    .maybeSingle();
-  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
-  if(privateError)console.warn("Private profile details could not be loaded:",privateError.message);
-
-  const profileData={...data,...(privateData||{})};
-  document.getElementById("profileBusinessName").value=profileData.business_name||"";
-  document.getElementById("profileSellerType").value=profileData.seller_type||"Individual";
-  await setLocationValues("profile",profileData);
-  if(user?.id!==activeUserId||loadGeneration!==sellerProfileLoadGeneration)return;
-  document.getElementById("profilePhone").value=profileData.phone||"";
-  document.getElementById("profileWebsite").value=profileData.website||"";
-  document.getElementById("profileBio").value=profileData.bio||"";
-  const photoPreview=document.getElementById("profilePhotoPreview");
-  const photoUrl=safeHttpUrl(profileData.avatar_url);
-  if(photoPreview)photoPreview.innerHTML=photoUrl? `<img src="${safe(photoUrl)}" alt="Current business profile photo">`:"EM";
-  const photoInput=document.getElementById("profilePhoto");
-  if(photoInput){photoInput.value="";photoInput.dataset.remove="false";}
 }
 
 const profilePhotoInput=document.getElementById("profilePhoto");
