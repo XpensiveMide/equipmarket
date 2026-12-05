@@ -1676,9 +1676,9 @@ async function loadAdminVerifications(){
  const box=document.getElementById("adminVerificationList");
  if(!box)return;
  const loadGeneration=++adminSellerVerificationLoadGeneration;
- if(!db||!user){box.textContent="Authorized admin access is required.";return}
+ if(!db||!user){box.textContent="Authorized admin access is required.";document.getElementById("adminVerificationCount").textContent="";return}
  const adminId=user.id;
- if(!await checkAdminAccess()||loadGeneration!==adminSellerVerificationLoadGeneration||user?.id!==adminId||!isAdmin){if(loadGeneration===adminSellerVerificationLoadGeneration)box.textContent="Authorized admin access is required.";return}
+ if(!await checkAdminAccess()||loadGeneration!==adminSellerVerificationLoadGeneration||user?.id!==adminId||!isAdmin){if(loadGeneration===adminSellerVerificationLoadGeneration){box.textContent="Authorized admin access is required.";document.getElementById("adminVerificationCount").textContent="";}return}
  box.textContent="Loading seller applications...";
  const filter=document.getElementById("verificationStatusFilter")?.value||"pending";
  let query=db.from("seller_verifications").select("id,seller_id,business_name,seller_type,country,city,phone,website,document_path,document_name,status,admin_notes,created_at").order("created_at",{ascending:false}).limit(200);
@@ -1690,11 +1690,12 @@ async function loadAdminVerifications(){
  }catch(loadError){
   if(loadGeneration!==adminSellerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
   box.textContent="Could not load seller applications. Check your connection and try again.";
+  document.getElementById("adminVerificationCount").textContent="";
   console.error("Admin seller verification loading failed:",loadError?.message||loadError);
   return;
  }
  if(loadGeneration!==adminSellerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
- if(error){box.textContent="Could not load seller applications: "+error.message;return}
+ if(error){box.textContent="Could not load seller applications: "+error.message;document.getElementById("adminVerificationCount").textContent="";return}
  const rows=data||[];
  document.getElementById("adminVerificationCount").textContent=rows.length+" application(s)";
  if(!rows.length){box.textContent="No applications in this view.";return}
@@ -1712,11 +1713,15 @@ async function loadAdminBuyerVerifications() {
 
   if (!db || !user) {
     box.textContent = "Authorized admin access is required.";
+    document.getElementById("adminBuyerVerificationCount").textContent = "";
     return;
   }
   const adminId=user.id;
   if(!await checkAdminAccess()||loadGeneration!==adminBuyerVerificationLoadGeneration||user?.id!==adminId||!isAdmin){
-    if(loadGeneration===adminBuyerVerificationLoadGeneration)box.textContent = "Authorized admin access is required.";
+    if(loadGeneration===adminBuyerVerificationLoadGeneration){
+      box.textContent = "Authorized admin access is required.";
+      document.getElementById("adminBuyerVerificationCount").textContent = "";
+    }
     return;
   }
 
@@ -1742,6 +1747,7 @@ async function loadAdminBuyerVerifications() {
   }catch(loadError){
     if(loadGeneration!==adminBuyerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
     box.textContent="Could not load buyer applications. Check your connection and try again.";
+    document.getElementById("adminBuyerVerificationCount").textContent = "";
     console.error("Admin buyer verification loading failed:",loadError?.message||loadError);
     return;
   }
@@ -1749,6 +1755,7 @@ async function loadAdminBuyerVerifications() {
 
   if (error) {
     box.textContent = "Could not load buyer applications: " + error.message;
+    document.getElementById("adminBuyerVerificationCount").textContent = "";
     return;
   }
 
