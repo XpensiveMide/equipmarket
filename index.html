@@ -1536,8 +1536,12 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
   }
  }catch(err){
   if(newlyUploadedPath&&!databaseSaved&&user?.id===applicantId){
-   const {error:cleanupError}=await db.storage.from(VERIFICATION_BUCKET).remove([newlyUploadedPath]);
-   if(cleanupError)console.warn("Could not clean up an unused verification upload:",cleanupError.message);
+   try{
+    const {error:cleanupError}=await db.storage.from(VERIFICATION_BUCKET).remove([newlyUploadedPath]);
+    if(cleanupError)console.warn("Could not clean up an unused verification upload:",cleanupError.message);
+   }catch(cleanupError){
+    console.warn("Could not clean up an unused verification upload:",cleanupError?.message||cleanupError);
+   }
   }
   if(user?.id===applicantId)msg.textContent="Could not submit application: "+(err?.message||"Please try again.");
  }finally{
@@ -1643,8 +1647,12 @@ document.getElementById("buyerVerificationForm").addEventListener("submit", asyn
 
   } catch (err) {
     if (uploadedPath && !databaseSaved && user?.id === applicantId) {
-      const {error: cleanupError} = await db.storage.from(BUYER_VERIFICATION_BUCKET).remove([uploadedPath]);
-      if (cleanupError) console.warn("Could not clean up an unused buyer verification upload:", cleanupError.message);
+      try {
+        const {error: cleanupError} = await db.storage.from(BUYER_VERIFICATION_BUCKET).remove([uploadedPath]);
+        if (cleanupError) console.warn("Could not clean up an unused buyer verification upload:", cleanupError.message);
+      } catch (cleanupError) {
+        console.warn("Could not clean up an unused buyer verification upload:", cleanupError?.message || cleanupError);
+      }
     }
 
     if (user?.id === applicantId) {
