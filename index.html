@@ -1956,6 +1956,14 @@ async function requireLogin(){
 
 async function logout(){
   if(!db)return;
+  // Revoke an active location share while the current account session is still valid.
+  if(emLocationShareId&&emLocationOwnerId===user?.id){
+    const stopped=await stopEquipLiveLocation();
+    if(!stopped){
+      const proceed=confirm("The app stopped tracking your location, but could not confirm that the recipient's access was revoked. Sign out anyway?");
+      if(!proceed)return;
+    }
+  }
   try{
     const {error}=await db.auth.signOut();
     if(error)throw error;
@@ -3736,12 +3744,18 @@ async function stopEquipLiveLocation(){
   if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
   emLocationShareId=null;
   emLocationOwnerId=null;
+  let revokeError=null;
   if(shareId&&db&&ownerId){
     const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
-    if(error)console.warn("Could not stop location sharing:",error.message);
+    if(error){revokeError=error;console.warn("Could not stop location sharing:",error.message);}
   }
-  if(ownerId&&user?.id!==ownerId)return;
-  document.querySelectorAll(".conversation .location-share-owner-status").forEach(status=>{status.textContent="";});
+  if(ownerId&&user?.id!==ownerId)return !revokeError;
+  document.querySelectorAll(".conversation .location-share-owner-status").forEach(status=>{
+    status.textContent=revokeError
+      ?"Location tracking stopped on this device, but the server could not confirm revocation. The recipient may still see the last location until the share expires. Please try stopping again."
+      :"";
+  });
+  return !revokeError;
 }
 async function loadSharedEquipLocations(){
   if(!db||!user)return;
