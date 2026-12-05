@@ -2659,6 +2659,10 @@ async function viewSellerProfile(sellerId){
             src="${safe(photos[0])}"
             alt="${safe(x.title)}"
             loading="lazy"
+            role="button"
+            tabindex="0"
+            aria-label="Open photo gallery for ${safe(x.title)}"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openListingGallery(${JSON.stringify(photos).replace(/"/g,'&quot;')},0)}"
             onclick="openListingGallery(${JSON.stringify(photos).replace(/"/g,'&quot;')},0)"
             onerror="this.style.display='none';this.parentElement.textContent='🏭';">
           ${photos.length>1?`<div class="photo-thumbnails">
