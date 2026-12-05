@@ -3512,7 +3512,7 @@ async function startEquipCall(listingId,recipientId,callType){
     setupCallMedia(callType);
     pc.ontrack=e=>{if(user?.id!==callerId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
     pc.onicecandidate=e=>{if(!e.candidate||user?.id!==callerId||emCurrentCall!==callState)return;const candidate=e.candidate.toJSON();if(callState.callId)sendEquipSignal("ice",candidate).catch(console.error);else callState.pendingIce.push(candidate)};
-    pc.onconnectionstatechange=()=>{if(user?.id===callerId&&emCurrentCall===callState)setCallStatus("Call status: "+pc.connectionState)};
+    pc.onconnectionstatechange=()=>{if(user?.id!==callerId||emCurrentCall!==callState)return;if(pc.connectionState==="connected"&&callState.ringTimeout){clearTimeout(callState.ringTimeout);callState.ringTimeout=null;}setCallStatus("Call status: "+pc.connectionState)};
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     if(user?.id!==callerId||callGeneration!==emCallStartGeneration)throw new Error("Your account changed. The call was stopped.");
     const {data:row,error}=await db.from("call_sessions").insert({listing_id:listingId,caller_id:callerId,callee_id:recipientId,call_type:callType,status:"ringing",offer:offer}).select("id").single();
@@ -3523,14 +3523,14 @@ async function startEquipCall(listingId,recipientId,callType){
     callState.ringTimeout=setTimeout(async()=>{
       if(user?.id!==callerId||emCurrentCall!==callState||callState.callId!==row.id||callState.pc.connectionState==="connected")return;
       setCallStatus("No answer. Ending the call...");
-      const {data:timedOutCall,error:timeoutError}=await db.from("call_sessions").update({status:"ended"}).eq("id",row.id).eq("caller_id",callerId).eq("status","ringing").select("id").maybeSingle();
+      const {data:timedOutCall,error:timeoutError}=await db.from("call_sessions").update({status:"ended"}).eq("id",row.id).eq("caller_id",callerId).in("status",["ringing","accepted"]).select("id").maybeSingle();
       if(timeoutError)console.warn("Unanswered call could not be closed:",timeoutError.message);
       if(timedOutCall&&user?.id===callerId&&emCurrentCall===callState){
         await cleanupEquipCall();
         await loadIncomingEquipCalls();
       }else if(user?.id===callerId&&emCurrentCall===callState){
-        // The callee may have accepted just before the timeout; preserve that call.
-        if(timeoutError)setCallStatus("Call connection is taking longer than expected.");
+        // No row means the call was already closed or the timeout lost a race.
+        if(timeoutError)setCallStatus("Could not confirm call timeout. Please end the call and try again.");
       }
     },45000);
     await subscribeToEquipCall(row.id);
@@ -3704,7 +3704,7 @@ async function answerEquipCall(callId){
     setupCallMedia(row.call_type);
     pc.ontrack=e=>{if(user?.id!==calleeId||emCurrentCall!==callState)return;const remote=document.getElementById("emRemoteVideo");if(remote)remote.srcObject=e.streams[0]};
     pc.onicecandidate=e=>{if(e.candidate&&user?.id===calleeId&&emCurrentCall===callState)sendEquipSignal("ice",e.candidate.toJSON()).catch(console.error)};
-    pc.onconnectionstatechange=()=>{if(user?.id===calleeId&&emCurrentCall===callState)setCallStatus("Call status: "+pc.connectionState)};
+    pc.onconnectionstatechange=()=>{if(user?.id!==calleeId||emCurrentCall!==callState)return;setCallStatus("Call status: "+pc.connectionState)};
     await pc.setRemoteDescription(row.offer);
     if(user?.id!==calleeId||answerGeneration!==emCallAnswerGeneration||emCurrentCall?.userId!==calleeId)throw new Error("Your account changed. The call was stopped.");
     const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
