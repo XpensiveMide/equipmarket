@@ -2399,10 +2399,20 @@ async function checkAdminAccess(){
  const checkGeneration=++adminAccessCheckGeneration;
  if(!db||!user){isAdmin=false;updateNav();return false}
  const checkedUser=user.id;
- const {data,error}=await db.from("admin_users").select("user_id").eq("user_id",checkedUser).maybeSingle();
- if(user?.id!==checkedUser||checkGeneration!==adminAccessCheckGeneration)return false;
- if(error){isAdmin=false;console.warn("Admin access check:",error.message);updateNav();return false}
- isAdmin=!!data;updateNav();return isAdmin;
+ try{
+  const {data,error}=await db.from("admin_users").select("user_id").eq("user_id",checkedUser).maybeSingle();
+  if(user?.id!==checkedUser||checkGeneration!==adminAccessCheckGeneration)return false;
+  if(error){isAdmin=false;console.warn("Admin access check:",error.message);updateNav();return false}
+  isAdmin=!!data;
+  updateNav();
+  return isAdmin;
+ }catch(error){
+  if(user?.id!==checkedUser||checkGeneration!==adminAccessCheckGeneration)return false;
+  isAdmin=false;
+  updateNav();
+  console.warn("Admin access check failed:",error?.message||error);
+  return false;
+ }
 }
 
 let listingLoadGeneration=0;
