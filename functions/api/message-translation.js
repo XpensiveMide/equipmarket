@@ -113,6 +113,23 @@ export async function onRequestPost({ request, env }) {
       return fail(404, "This message is unavailable to your account.");
     }
 
+    const limitResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/consume_message_ai_request", {
+      method: "POST",
+      headers: {
+        "Authorization": authorization,
+        "apikey": SUPABASE_ANON_KEY,
+        "Content-Type": "application/json"
+      },
+      body: "{}"
+    });
+    if (!limitResponse.ok) return fail(503, "The translation usage limit could not be checked. Please try again.");
+    if (await limitResponse.json() !== true) {
+      return new Response(JSON.stringify({ error: "You've reached the translation limit of 30 requests per 10 minutes. Please try again shortly." }), {
+        status: 429,
+        headers: { ...NO_STORE, "Retry-After": "600" }
+      });
+    }
+
     let sourceText = String(message.message || "");
     if (mode === "voice") {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentId)) {
@@ -144,23 +161,6 @@ export async function onRequestPost({ request, env }) {
     );
     const targetLanguage = String(preferences?.[0]?.preferred_language || "en");
     if (!SUPPORTED_LANGUAGES.has(targetLanguage)) return fail(400, "Your preferred language is not supported.");
-
-    const limitResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/consume_message_ai_request", {
-      method: "POST",
-      headers: {
-        "Authorization": authorization,
-        "apikey": SUPABASE_ANON_KEY,
-        "Content-Type": "application/json"
-      },
-      body: "{}"
-    });
-    if (!limitResponse.ok) return fail(503, "The translation usage limit could not be checked. Please try again.");
-    if (await limitResponse.json() !== true) {
-      return new Response(JSON.stringify({ error: "You've reached the translation limit of 30 requests per 10 minutes. Please try again shortly." }), {
-        status: 429,
-        headers: { ...NO_STORE, "Retry-After": "600" }
-      });
-    }
 
     const sourceLanguage = await detectLanguage(env.AI, sourceText);
     const translatedText = await translateText(env.AI, sourceText, sourceLanguage, targetLanguage);
