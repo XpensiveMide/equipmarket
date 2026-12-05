@@ -3325,7 +3325,7 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
   if(emRecorder&&emRecorder.state==="recording"){
     const requestedForm=button.closest(".conversation-reply-form");
     if(requestedForm!==emVoiceForm){
-      const status=requestedForm?.querySelector(".conversation-reply-status");
+      const status=requestedForm?.querySelector(".reply-status");
       if(status)status.textContent="Finish sending the voice note in your other conversation before recording another.";
       return;
     }
