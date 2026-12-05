@@ -3322,15 +3322,17 @@ function startEquipRecordingVisual(button,stream){
 async function recordEquipVoiceNote(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in to send a voice note.");return;}
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){alert("Voice recording is not supported by this browser. Please use an updated browser over HTTPS.");return;}
-  if(emRecorder&&emRecorder.state==="recording"){
+  if(emRecorder){
     const requestedForm=button.closest(".conversation-reply-form");
-    if(requestedForm!==emVoiceForm){
-      const status=requestedForm?.querySelector(".reply-status");
-      if(status)status.textContent="Finish sending the voice note in your other conversation before recording another.";
+    const status=requestedForm?.querySelector(".reply-status");
+    if(emRecorder.state==="recording"&&requestedForm===emVoiceForm){
+      button.disabled=true;
+      emRecorder.stop();
       return;
     }
-    button.disabled=true;
-    emRecorder.stop();
+    if(status)status.textContent=emRecorder.state==="recording"
+      ?"Finish sending the voice note in your other conversation before recording another."
+      :"Your previous voice note is still being sent. Please wait before recording another.";
     return;
   }
   const recordingUserId=user.id;
