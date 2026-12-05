@@ -23,6 +23,15 @@ async function supabaseRows(path, authorization, method = "GET", body) {
   return response.status === 204 ? null : response.json();
 }
 
+function audioToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
 async function detectLanguage(AI, text) {
   const result = await AI.run("@cf/meta/llama-3.1-8b-instruct", {
     messages: [
@@ -68,7 +77,9 @@ export async function onRequestPost({ request, env }) {
 
   if (!env.AI) return fail(503, "Message translation is not configured yet.");
 
+  let failureStage = "request validation";
   try {
+    failureStage = "session validation";
     const authResponse = await fetch(SUPABASE_URL + "/auth/v1/user", {
       headers: { "Authorization": authorization, "apikey": SUPABASE_ANON_KEY }
     });
@@ -104,6 +115,7 @@ export async function onRequestPost({ request, env }) {
       return fail(400, "A valid message was not supplied.");
     }
 
+    failureStage = "message access check";
     const messages = await supabaseRows(
       "/rest/v1/messages?id=eq." + encodeURIComponent(messageId) + "&select=id,message,sender_id,recipient_id,listing_id",
       authorization
@@ -113,6 +125,7 @@ export async function onRequestPost({ request, env }) {
       return fail(404, "This message is unavailable to your account.");
     }
 
+    failureStage = "translation usage check";
     const limitResponse = await fetch(SUPABASE_URL + "/rest/v1/rpc/consume_message_ai_request", {
       method: "POST",
       headers: {
@@ -135,6 +148,7 @@ export async function onRequestPost({ request, env }) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(attachmentId)) {
         return fail(400, "A valid voice-note attachment was not supplied.");
       }
+      failureStage = "voice-note access check";
       const attachments = await supabaseRows(
         "/rest/v1/message_attachments?id=eq." + encodeURIComponent(attachmentId) +
           "&message_id=eq." + encodeURIComponent(messageId) +
@@ -145,8 +159,12 @@ export async function onRequestPost({ request, env }) {
       if (!attachment || attachment.sender_id !== message.sender_id || attachment.recipient_id !== message.recipient_id) {
         return fail(404, "This voice note is unavailable to your account.");
       }
+      failureStage = "voice-note transcription";
       const bytes = new Uint8Array(await audioFile.arrayBuffer());
-      const transcription = await env.AI.run("@cf/openai/whisper", { audio: Array.from(bytes) });
+      const transcription = await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
+        audio: audioToBase64(bytes),
+        task: "transcribe"
+      });
       sourceText = String(transcription?.text || "").trim();
       if (!sourceText) return fail(422, "No clear speech could be transcribed from this voice note.");
     } else {
@@ -155,6 +173,7 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
+    failureStage = "translation language preference";
     const preferences = await supabaseRows(
       "/rest/v1/user_preferences?user_id=eq." + encodeURIComponent(authUser.id) + "&select=preferred_language",
       authorization
@@ -162,7 +181,9 @@ export async function onRequestPost({ request, env }) {
     const targetLanguage = String(preferences?.[0]?.preferred_language || "en");
     if (!SUPPORTED_LANGUAGES.has(targetLanguage)) return fail(400, "Your preferred language is not supported.");
 
+    failureStage = "source-language detection";
     const sourceLanguage = await detectLanguage(env.AI, sourceText);
+    failureStage = "text translation";
     const translatedText = await translateText(env.AI, sourceText, sourceLanguage, targetLanguage);
     return new Response(JSON.stringify({
       mode,
@@ -174,7 +195,10 @@ export async function onRequestPost({ request, env }) {
   } catch (error) {
     const message = String(error?.message || "");
     if (message.includes("not supported for automatic translation")) return fail(422, message);
-    console.error("Message translation request failed:", message || "Unknown error");
+    console.error("Message translation request failed:", {
+      stage: failureStage,
+      message: message || "Unknown error"
+    });
     return fail(502, "Translation is temporarily unavailable. Your original message and voice note are safe.");
   }
 }
