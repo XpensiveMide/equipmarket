@@ -4903,6 +4903,7 @@ async function editListing(id) {
   }
 
   const listingOwnerId=user.id;
+  try{
   const { data, error } = await db.from("listings")
     .select("id,title,category,price,currency,country,state,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
     .eq("id", id)
@@ -4974,6 +4975,11 @@ async function editListing(id) {
     behavior: "smooth",
     block: "center"
   });
+  }catch(loadError){
+    if(user?.id!==listingOwnerId||loadGeneration!==editListingLoadGeneration)return;
+    console.error("Could not open listing for editing:",loadError?.message||loadError);
+    alert("Could not open this listing for editing. Check your connection and try again.");
+  }
 }
 
 async function removeListing(id) {
