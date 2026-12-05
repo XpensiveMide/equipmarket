@@ -3612,7 +3612,10 @@ async function subscribeToEquipCall(callId){
           if(!callState.pc.remoteDescription)callState.pendingRemoteIce.push(sig.payload);
           else await callState.pc.addIceCandidate(sig.payload);
         }
-      }catch(e){console.warn("ICE candidate could not be applied",e);}
+      }catch(e){
+        callState.seenSignals.delete(sig.id);
+        console.warn("ICE candidate could not be applied; it will be retried after signaling reconnects.",e);
+      }
     }).subscribe((status,error)=>{
       if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
       if(status==="SUBSCRIBED"){
@@ -3712,7 +3715,10 @@ async function syncExistingEquipSignals(callId){
       try{
         if(!activeCall.pc.remoteDescription)activeCall.pendingRemoteIce.push(sig.payload);
         else await activeCall.pc.addIceCandidate(sig.payload);
-      }catch(e){console.warn("Stored ICE candidate could not be applied",e);}
+      }catch(e){
+        activeCall.seenSignals.delete(sig.id);
+        console.warn("Stored ICE candidate could not be applied; it will be retried after signaling reconnects.",e);
+      }
     }
   }
 }
