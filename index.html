@@ -1671,7 +1671,16 @@ async function loadAdminVerifications(){
  const filter=document.getElementById("verificationStatusFilter")?.value||"pending";
  let query=db.from("seller_verifications").select("id,seller_id,business_name,seller_type,country,city,phone,website,document_path,document_name,status,admin_notes,created_at").order("created_at",{ascending:false}).limit(200);
  if(filter!=="all")query=query.eq("status",filter);
- const {data,error}=await query;
+ let data,error;
+ try{
+  const result=await query;
+  data=result.data;error=result.error;
+ }catch(loadError){
+  if(loadGeneration!==adminSellerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
+  box.textContent="Could not load seller applications. Check your connection and try again.";
+  console.error("Admin seller verification loading failed:",loadError?.message||loadError);
+  return;
+ }
  if(loadGeneration!==adminSellerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
  if(error){box.textContent="Could not load seller applications: "+error.message;return}
  const rows=data||[];
@@ -1714,7 +1723,16 @@ async function loadAdminBuyerVerifications() {
     query = query.eq("status", filter);
   }
 
-  const { data, error } = await query;
+  let data,error;
+  try{
+    const result=await query;
+    data=result.data;error=result.error;
+  }catch(loadError){
+    if(loadGeneration!==adminBuyerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
+    box.textContent="Could not load buyer applications. Check your connection and try again.";
+    console.error("Admin buyer verification loading failed:",loadError?.message||loadError);
+    return;
+  }
   if(loadGeneration!==adminBuyerVerificationLoadGeneration||user?.id!==adminId||!isAdmin)return;
 
   if (error) {
@@ -3124,7 +3142,17 @@ async function loadAdminReports(){
  const filter=document.getElementById("reportStatusFilter")?.value||"pending";
  let query=db.from("listing_reports").select("id,listing_id,reporter_id,reason,details,status,created_at,listings(title,category,price,currency,city,country,status)").order("created_at",{ascending:false}).limit(200);
  if(filter!=="all")query=query.eq("status",filter);
- const {data,error}=await query;
+ let data,error;
+ try{
+  const result=await query;
+  data=result.data;error=result.error;
+ }catch(loadError){
+  if(loadGeneration!==adminReportLoadGeneration||user?.id!==adminId||!isAdmin)return;
+  box.textContent="Could not load reports. Check your connection and try again.";
+  document.getElementById("adminReportCount").textContent="";
+  console.error("Admin report loading failed:",loadError?.message||loadError);
+  return;
+ }
  if(loadGeneration!==adminReportLoadGeneration||user?.id!==adminId||!isAdmin)return;
  if(error){box.textContent="Could not load reports: "+error.message;document.getElementById("adminReportCount").textContent="";return}
  const rows=data||[];
