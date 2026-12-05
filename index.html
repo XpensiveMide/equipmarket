@@ -3606,7 +3606,35 @@ async function subscribeToEquipCall(callId){
           else await callState.pc.addIceCandidate(sig.payload);
         }
       }catch(e){console.warn("ICE candidate could not be applied",e);}
-    }).subscribe();
+    }).subscribe((status,error)=>{
+      if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+      if(status==="SUBSCRIBED"){
+        callState.realtimeRetryCount=0;
+        callState.realtimeRetrying=false;
+        if(callState.realtimeRetryTimer){clearTimeout(callState.realtimeRetryTimer);callState.realtimeRetryTimer=null;}
+        setCallStatus("Call signaling connected. Call status: "+callState.pc.connectionState);
+        return;
+      }
+      if(status!=="CHANNEL_ERROR"&&status!=="TIMED_OUT"&&status!=="CLOSED")return;
+      if(callState.realtimeRetrying||callState.realtimeRetryTimer)return;
+      console.warn("Call signaling channel interrupted:",status,error?.message||"");
+      setCallStatus("Call signaling interrupted. Reconnecting...");
+      const retryDelay=Math.min(15000,1500*Math.pow(2,Math.min(callState.realtimeRetryCount||0,4)));
+      callState.realtimeRetryCount=(callState.realtimeRetryCount||0)+1;
+      callState.realtimeRetryTimer=setTimeout(async()=>{
+        callState.realtimeRetryTimer=null;
+        if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
+        callState.realtimeRetrying=true;
+        try{
+          await subscribeToEquipCall(callId);
+          await syncEquipCallState(callId);
+        }catch(retryError){
+          console.warn("Call signaling reconnect failed:",retryError?.message||retryError);
+        }finally{
+          callState.realtimeRetrying=false;
+        }
+      },retryDelay);
+    });
   if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId){
     await db.removeChannel(channel);
     return;
@@ -3738,6 +3766,8 @@ async function cleanupEquipCall(){
  emCurrentCall=null;
  if(activeCall){
   if(activeCall.ringTimeout)clearTimeout(activeCall.ringTimeout);
+  if(activeCall.realtimeRetryTimer)clearTimeout(activeCall.realtimeRetryTimer);
+  activeCall.realtimeRetryTimer=null;
   activeCall.pc?.close();
   activeCall.media?.getTracks().forEach(track=>track.stop());
  }
