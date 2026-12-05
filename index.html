@@ -2294,6 +2294,7 @@ db.auth.onAuthStateChange((event,s)=>{
             audio.load();
           });
           messageLoadGeneration++;
+          messageRefreshPending=false;
           if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
           emLocationShareId=null;
           emLocationOwnerId=null;
@@ -3057,8 +3058,8 @@ async function saveReportStatus(reportId){
 }
 
 let messageLoadGeneration=0;
+let messageRefreshPending=false;
 async function loadMessages(){
-  const loadGeneration=++messageLoadGeneration;
   const box=document.getElementById("messageInbox");
   if(!box)return;
 
@@ -3066,9 +3067,20 @@ async function loadMessages(){
     box.textContent="Sign in to view messages.";
     return;
   }
-
+  // Do not replace the conversation DOM while a voice note is recording or
+  // uploading. Queue one refresh and run it after the recorder has cleaned up.
+  if(emRecorder){
+    messageRefreshPending=true;
+    return;
+  }
+  const loadGeneration=++messageLoadGeneration;
   const activeUserId=user.id;
-  box.textContent="Loading conversations...";
+  const replyDrafts=new Map();
+  box.querySelectorAll(".conversation").forEach(section=>{
+    const draft=section.querySelector(".conversation-reply-form textarea")?.value;
+    if(draft)replyDrafts.set(section.dataset.conversation,draft);
+  });
+  if(!box.querySelector(".conversation"))box.textContent="Loading conversations...";
 
   // Fetch messages independently of the listings relationship. This avoids
   // a missing/ambiguous PostgREST foreign-key relationship breaking the inbox.
@@ -3180,6 +3192,11 @@ async function loadMessages(){
       <div class="location-status" id="location-status-${safe(conversation.key)}" aria-live="polite"><span class="location-share-owner-status"></span><span class="location-share-recipient-status"></span></div>
     </section>
   `).join("");
+  box.querySelectorAll(".conversation").forEach(section=>{
+    const draft=replyDrafts.get(section.dataset.conversation);
+    const textarea=section.querySelector(".conversation-reply-form textarea");
+    if(draft&&textarea)textarea.value=draft;
+  });
   await loadIncomingEquipCalls();
   subscribeEquipCommunication();
   loadSharedEquipLocations();
@@ -3431,6 +3448,10 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
           const form=button.closest(".conversation-reply-form");
           const send=form?.querySelector('button[type="submit"]');
           if(send){send.disabled=false;send.textContent="➤";send.setAttribute("aria-label","Send message");send.title="Send message";}
+          if(messageRefreshPending){
+            messageRefreshPending=false;
+            await loadMessages();
+          }
         }
       }
     };
