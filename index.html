@@ -1525,9 +1525,13 @@ document.getElementById("sellerVerificationForm").addEventListener("submit",asyn
   databaseSaved=true;
   if(newlyUploadedPath&&existingApplication?.document_path&&
      newlyUploadedPath!==existingApplication.document_path){
-   const {error:oldFileError}=await db.storage.from(VERIFICATION_BUCKET)
-    .remove([existingApplication.document_path]);
-   if(oldFileError)console.warn("The previous verification document could not be cleaned up:",oldFileError.message);
+   try{
+    const {error:oldFileError}=await db.storage.from(VERIFICATION_BUCKET)
+     .remove([existingApplication.document_path]);
+    if(oldFileError)console.warn("The previous verification document could not be cleaned up:",oldFileError.message);
+   }catch(oldFileError){
+    console.warn("The previous verification document could not be cleaned up:",oldFileError?.message||oldFileError);
+   }
   }
   if(user?.id===applicantId){
    msg.textContent="Your seller verification application has been submitted.";
