@@ -3701,7 +3701,11 @@ function toggleCallCamera(){const tracks=emCurrentCall?.media?.getVideoTracks()|
 async function startEquipLiveLocation(button,listingId,recipientId){
   if(!db||!user){alert("Please sign in first.");return;}
   if(!navigator.geolocation){alert("This browser does not support live location.");return;}
-  if(emLocationWatch!==null){await stopEquipLiveLocation();button.textContent="⌖ Share live location";return;}
+  if(emLocationWatch!==null||emLocationShareId!==null){
+    const stopped=await stopEquipLiveLocation();
+    button.textContent=stopped?"⌖ Share live location":"Retry stopping location share";
+    return;
+  }
   if(emLocationStarting){return;}
   if(!confirm("Share your live location with this buyer or seller? They will see updates until you stop sharing or the share expires."))return;
   emLocationStarting=true;
@@ -3742,17 +3746,16 @@ async function stopEquipLiveLocation(){
   const shareId=emLocationShareId;
   const ownerId=emLocationOwnerId;
   if(emLocationWatch!==null){navigator.geolocation.clearWatch(emLocationWatch);emLocationWatch=null;}
-  emLocationShareId=null;
-  emLocationOwnerId=null;
   let revokeError=null;
   if(shareId&&db&&ownerId){
     const {error}=await db.from("location_shares").update({expires_at:new Date().toISOString()}).eq("id",shareId).eq("owner_id",ownerId);
     if(error){revokeError=error;console.warn("Could not stop location sharing:",error.message);}
   }
+  if(!revokeError){emLocationShareId=null;emLocationOwnerId=null;}
   if(ownerId&&user?.id!==ownerId)return !revokeError;
   document.querySelectorAll(".conversation .location-share-owner-status").forEach(status=>{
     status.textContent=revokeError
-      ?"Location tracking stopped on this device, but the server could not confirm revocation. The recipient may still see the last location until the share expires. Please try stopping again."
+      ?"Location tracking stopped on this device, but the server could not confirm revocation. The recipient may still see the last location until the share expires. Tap “Retry stopping location share” to try again."
       :"";
   });
   return !revokeError;
