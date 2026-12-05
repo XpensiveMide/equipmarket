@@ -2396,7 +2396,8 @@ async function loadListings(){
 
 
 function changeListingPhoto(button){
-  const card = button.closest(".card");
+  const card = button.closest(".card, .qm-product-card");
+  if(!card)return;
   const mainImage = card.querySelector(".listing-main-photo");
 
   if(!mainImage) return;
