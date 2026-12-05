@@ -2678,20 +2678,38 @@ async function viewSellerProfile(sellerId){
   grid.style.display="none";
   profileSection.scrollIntoView({behavior:"smooth"});
 
-  const {data:profile,error:profileError}=await db.from("profiles")
-    .select("business_name,seller_type,country,state,city,website,bio,avatar_url")
-    .eq("id",sellerId)
-    .maybeSingle();
+  let profile,profileError;
+  try{
+    const result=await db.from("profiles")
+      .select("business_name,seller_type,country,state,city,website,bio,avatar_url")
+      .eq("id",sellerId)
+      .maybeSingle();
+    profile=result.data;profileError=result.error;
+  }catch(loadError){
+    if(requestGeneration!==sellerProfileLoadGeneration)return;
+    console.error("Seller profile request failed:",loadError);
+    profileSection.innerHTML="<p>Seller storefront could not be loaded. Check your connection and try again.</p><button onclick='closeSellerProfile()'>Back to listings</button>";
+    return;
+  }
 
   if(requestGeneration!==sellerProfileLoadGeneration)return;
   if(profileError)console.warn("Public seller details are unavailable; showing public listings only:",profileError.message);
   const publicProfile=profile||{};
 
-  const {data:listings,error:listingsError}=await db.from("listings")
-    .select("id,seller_id,title,category,price,currency,country,state,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
-    .eq("seller_id",sellerId)
-    .eq("status","active")
-    .order("created_at",{ascending:false});
+  let listings,listingsError;
+  try{
+    const result=await db.from("listings")
+      .select("id,seller_id,title,category,price,currency,country,state,city,description,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+      .eq("seller_id",sellerId)
+      .eq("status","active")
+      .order("created_at",{ascending:false});
+    listings=result.data;listingsError=result.error;
+  }catch(loadError){
+    if(requestGeneration!==sellerProfileLoadGeneration)return;
+    console.error("Seller catalogue request failed:",loadError);
+    profileSection.innerHTML="<p>Seller equipment could not be loaded. Check your connection and try again.</p><button onclick='closeSellerProfile()'>Back to listings</button>";
+    return;
+  }
 
   if(requestGeneration!==sellerProfileLoadGeneration)return;
   if(listingsError){
@@ -2701,11 +2719,18 @@ async function viewSellerProfile(sellerId){
 
   // The public verified_sellers view exposes only approved seller IDs.
   // Do not retrieve private verification codes on a public seller profile.
-  const {data:verifiedSeller,error:verificationError}=await db
-    .from("verified_sellers")
-    .select("seller_id")
-    .eq("seller_id",sellerId)
-    .maybeSingle();
+  let verifiedSeller,verificationError;
+  try{
+    const result=await db.from("verified_sellers")
+      .select("seller_id")
+      .eq("seller_id",sellerId)
+      .maybeSingle();
+    verifiedSeller=result.data;verificationError=result.error;
+  }catch(loadError){
+    if(requestGeneration!==sellerProfileLoadGeneration)return;
+    console.warn("Seller verification badge request failed:",loadError);
+    verifiedSeller=null;verificationError=loadError;
+  }
 
   if(requestGeneration!==sellerProfileLoadGeneration)return;
   if(verificationError){
@@ -4066,10 +4091,18 @@ async function loadAccountVerification(){
 
   panel.textContent = "Loading verification status...";
 
-  const {data,error} = await db
-    .from("account_verifications")
-    .select("verification_code,account_type,status,verified_at")
-    .eq("user_id",activeUserId);
+  let data,error;
+  try{
+    const result=await db.from("account_verifications")
+      .select("verification_code,account_type,status,verified_at")
+      .eq("user_id",activeUserId);
+    data=result.data;error=result.error;
+  }catch(loadError){
+    if(user?.id!==activeUserId)return;
+    console.error("Verification loading request failed:",loadError);
+    panel.textContent="Unable to load verification status. Check your connection and try again.";
+    return;
+  }
 
   if(user?.id!==activeUserId)return;
   if(error){
@@ -4305,10 +4338,19 @@ async function loadMine(){
     return;
   }
   const activeUserId=user.id;
-  const {data,error}=await db.from("listings")
-    .select("id,title,status,price,currency,category,country,state,city,description,image_urls")
-    .eq("seller_id",activeUserId)
-    .order("created_at",{ascending:false});
+  let data,error;
+  try{
+    const result=await db.from("listings")
+      .select("id,title,status,price,currency,category,country,state,city,description,image_urls")
+      .eq("seller_id",activeUserId)
+      .order("created_at",{ascending:false});
+    data=result.data;error=result.error;
+  }catch(loadError){
+    if(user?.id!==activeUserId||loadGeneration!==myListingsLoadGeneration)return;
+    console.error("Seller listings request failed:",loadError);
+    document.getElementById("myListings").textContent="Your listings could not be loaded. Check your connection and try again.";
+    return;
+  }
   if(user?.id!==activeUserId||loadGeneration!==myListingsLoadGeneration)return;
 
   document.getElementById("myListings").innerHTML=
