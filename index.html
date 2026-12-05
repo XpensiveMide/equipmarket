@@ -2363,7 +2363,7 @@ async function loadListings(){
     .trim();
 
   if(q){
-    query=query.or(`title.ilike.%${q}%,city.ilike.%${q}%,country.ilike.%${q}%,description.ilike.%${q}%`);
+    query=query.or(`title.ilike.%${q}%,category.ilike.%${q}%,city.ilike.%${q}%,country.ilike.%${q}%,description.ilike.%${q}%`);
   }
 
   let {data,error}=await query;
