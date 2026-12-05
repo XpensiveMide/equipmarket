@@ -2402,60 +2402,68 @@ function submitListingSearch(){
 }
 async function loadListings(){
   const requestGeneration=++listingLoadGeneration;
+  const status=document.getElementById("listingStatus");
   if(!db){
     let q=(document.getElementById("q").value||"").toLowerCase();
     render(demo.filter(x=>
       (category==="All"||x.category===category)&&
       JSON.stringify(x).toLowerCase().includes(q)
     ));
+    if(status)status.textContent="Showing sample listings";
     return;
   }
 
-  let query=db.from("listings")
-  .select("id,title,category,price,currency,country,state,city,description,status,created_at,seller_id,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
-    .eq("status","active")
-    .order("created_at",{ascending:false})
-    .limit(60);
+  try{
+    let query=db.from("listings")
+      .select("id,title,category,price,currency,country,state,city,description,status,created_at,seller_id,image_urls,available_for_sale,available_for_rent,rental_daily_price,rental_weekly_price,rental_monthly_price")
+      .eq("status","active")
+      .order("created_at",{ascending:false})
+      .limit(60);
 
-  if(category!=="All") query=query.eq("category",category);
+    if(category!=="All") query=query.eq("category",category);
 
-  // Keep user-entered punctuation from being interpreted as PostgREST
-  // filter syntax inside the .or() expression.
-  let q=document.getElementById("q").value
-    .replace(/[,%_()\\"]/g," ")
-    .replace(/\s+/g," ")
-    .trim();
+    // Keep user-entered punctuation from being interpreted as PostgREST
+    // filter syntax inside the .or() expression.
+    let q=document.getElementById("q").value
+      .replace(/[,%_()\\"]/g," ")
+      .replace(/\s+/g," ")
+      .trim();
 
-  if(q){
-    query=query.or(`title.ilike.%${q}%,category.ilike.%${q}%,city.ilike.%${q}%,country.ilike.%${q}%,description.ilike.%${q}%`);
+    if(q){
+      query=query.or(`title.ilike.%${q}%,category.ilike.%${q}%,city.ilike.%${q}%,country.ilike.%${q}%,description.ilike.%${q}%`);
+    }
+
+    const {data,error}=await query;
+    if(requestGeneration!==listingLoadGeneration)return;
+    if(error)throw error;
+
+    // Verification is supplementary: a badge lookup failure must not hide listings.
+    try{
+      const {data:verifiedRows,error:verifiedError}=await db
+        .from("verified_sellers")
+        .select("seller_id");
+      if(requestGeneration!==listingLoadGeneration)return;
+      verifiedSellerIds=verifiedError
+        ? new Set()
+        : new Set((verifiedRows||[]).map(x=>x.seller_id));
+      if(verifiedError){
+        console.warn("Could not load verified sellers:",verifiedError.message);
+      }
+    }catch(verificationError){
+      if(requestGeneration!==listingLoadGeneration)return;
+      verifiedSellerIds=new Set();
+      console.warn("Could not load verified sellers:",verificationError?.message||verificationError);
+    }
+
+    if(requestGeneration!==listingLoadGeneration)return;
+    const listings=data||[];
+    if(status)status.textContent=listings.length+" live listing(s)";
+    render(listings);
+  }catch(loadError){
+    if(requestGeneration!==listingLoadGeneration)return;
+    console.error("Could not load EquipMarket listings:",loadError);
+    if(status)status.textContent="Listings couldn't be loaded. Check your connection and try again.";
   }
-
-  let {data,error}=await query;
-  if(requestGeneration!==listingLoadGeneration)return;
-
-  const {data:verifiedRows,error:verifiedError}=await db
-    .from("verified_sellers")
-    .select("seller_id");
-  if(requestGeneration!==listingLoadGeneration)return;
-
-  verifiedSellerIds=verifiedError
-    ? new Set()
-    : new Set((verifiedRows||[]).map(x=>x.seller_id));
-
-  if(verifiedError){
-    console.warn("Could not load verified sellers:",verifiedError.message);
-  }
-
-  if(error){
-    document.getElementById("listingStatus").textContent=
-      "Could not load listings: "+error.message;
-    return;
-  }
-
-  document.getElementById("listingStatus").textContent=
-    data.length+" live listing(s)";
-
-  render(data);
 }
 
 
