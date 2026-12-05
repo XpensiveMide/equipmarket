@@ -4977,6 +4977,33 @@ const listingData = {
       editingListingId = createdListing.id;
     }
 
+    // Remove photos that were deliberately removed during an edit, but only
+    // after the database update succeeds. Storage RLS protects referenced files.
+    if (isEditing && user?.id === listingOwnerId) {
+      const removedImagePaths = editingListingImageUrls
+        .filter(url => !listingData.image_urls.includes(url))
+        .map(url => {
+          try {
+            const parsed = new URL(url);
+            const prefix = "/storage/v1/object/public/listing-images/";
+            if (parsed.origin !== new URL(SUPABASE_URL).origin || !parsed.pathname.startsWith(prefix)) return null;
+            const path = decodeURIComponent(parsed.pathname.slice(prefix.length));
+            return path.startsWith(listingOwnerId + "/") ? path : null;
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+      if (removedImagePaths.length) {
+        try {
+          const { error: cleanupError } = await db.storage.from("listing-images").remove(removedImagePaths);
+          if (cleanupError) console.warn("Removed listing photos could not be cleaned up:", cleanupError.message);
+        } catch (cleanupError) {
+          console.warn("Removed listing photos could not be cleaned up:", cleanupError?.message || cleanupError);
+        }
+      }
+    }
+
     // Preserve the saved image set if private-location saving needs to be retried.
     editingListingImageUrls = [...listingData.image_urls];
     document.getElementById("listingPhotos").value = "";
