@@ -3567,12 +3567,20 @@ async function recordEquipVoiceNote(button,listingId,recipientId){
         await loadMessages();
       }catch(err){
         if(user?.id===recordingUserId&&voiceMessageId&&!voiceAttachmentSaved){
-          const {error:messageCleanupError}=await db.from("messages").delete().eq("id",voiceMessageId).eq("sender_id",recordingUserId);
-          if(messageCleanupError)console.warn("Incomplete voice-note message could not be removed:",messageCleanupError.message);
+          try{
+            const {error:messageCleanupError}=await db.from("messages").delete().eq("id",voiceMessageId).eq("sender_id",recordingUserId);
+            if(messageCleanupError)console.warn("Incomplete voice-note message could not be removed:",messageCleanupError.message);
+          }catch(messageCleanupError){
+            console.warn("Incomplete voice-note message could not be removed:",messageCleanupError?.message||messageCleanupError);
+          }
         }
         if(uploadedPath&&user?.id===recordingUserId&&!voiceAttachmentSaved){
-          const {error:cleanupError}=await db.storage.from(EM_VOICE_BUCKET).remove([uploadedPath]);
-          if(cleanupError)console.warn("Unused voice-note upload could not be removed:",cleanupError.message);
+          try{
+            const {error:cleanupError}=await db.storage.from(EM_VOICE_BUCKET).remove([uploadedPath]);
+            if(cleanupError)console.warn("Unused voice-note upload could not be removed:",cleanupError.message);
+          }catch(cleanupError){
+            console.warn("Unused voice-note upload could not be removed:",cleanupError?.message||cleanupError);
+          }
         }
         if(user?.id===recordingUserId)alert("Could not send voice note: "+(err?.message||"Please try again."));
       }finally{
