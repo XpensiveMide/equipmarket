@@ -260,6 +260,23 @@ h2{margin:0 0 7px}.muted{color:var(--muted);font-size:14px}.categories,.grid{dis
   max-height:120px;
   overflow:hidden;
 }
+.description-wrap.expanded .compact-description{
+  max-height:none;
+  overflow:visible;
+}
+.description-toggle{
+  display:inline-flex;
+  width:auto!important;
+  min-height:36px!important;
+  margin:7px 0 10px!important;
+  padding:7px 11px!important;
+  background:#f5f1e8;
+  color:#62502f;
+  border:1px solid #e5dac4;
+  border-radius:7px;
+  font-size:12px;
+}
+.description-toggle[hidden]{display:none!important;}
 
 @media(max-width:520px){
   .spec-grid{
@@ -2584,7 +2601,10 @@ function render(items){
         <h3>${safe(x.title)}</h3>
         <div class="muted">📍 ${safe([x.city,x.state,x.country].filter(Boolean).join(", "))}</div>
 
-        <div class="description-content compact-description">${formatDescription(x.description)}</div>
+        <div class="description-wrap">
+          <div class="description-content compact-description">${formatDescription(x.description)}</div>
+          <button type="button" class="description-toggle" onclick="toggleListingDescription(this)" aria-expanded="false">Read full description</button>
+        </div>
 
         <div class="offer-labels">
           ${saleAvailable?'<span class="tag">For Sale</span>':''}
@@ -2746,7 +2766,10 @@ async function viewSellerProfile(sellerId){
           <div class="tag">${safe(x.category||"Equipment")}</div>
           <h4>${safe(x.title||"Equipment listing")}</h4>
           <p class="qm-product-location">📍 ${safe([x.city,x.state,x.country].filter(Boolean).join(", ")||location)}</p>
+          <div class="description-wrap">
           <div class="description-content compact-description">${formatDescription(x.description)}</div>
+          <button type="button" class="description-toggle" onclick="toggleListingDescription(this)" aria-expanded="false">Read full description</button>
+        </div>
           <div class="qm-product-offers">${offerLabels}</div>
           ${saleAvailable?`<div class="qm-product-price">${safe(x.currency||"")} ${safe(x.price??"Contact seller")}</div>`:""}
           ${rentAvailable?`
@@ -2920,6 +2943,15 @@ function formatDescription(value){
   return html;
 }
 
+
+
+function toggleListingDescription(button){
+  const wrap=button?.closest(".description-wrap");
+  if(!wrap)return;
+  const expanded=wrap.classList.toggle("expanded");
+  button.setAttribute("aria-expanded",String(expanded));
+  button.textContent=expanded?"Show less":"Read full description";
+}
 
 
 function showDashboard(){
