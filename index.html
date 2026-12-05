@@ -4343,14 +4343,18 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     if(user?.id!==activeUserId)return;
     if(error)throw error;
     if(!updatedProfile){
-      if(uploadedAvatarPath){const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);uploadedAvatarPath=null;}
+      if(uploadedAvatarPath){try{const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);}catch(cleanupError){console.warn("New profile photo cleanup failed:",cleanupError?.message||cleanupError);}uploadedAvatarPath=null;}
       status.textContent="Your profile record was not found. Please sign out and sign in again, then try once more.";
       return;
     }
     publicProfileSaved=true;
     if(oldAvatarPath&&(selectedPhoto||removePhoto)){
-      const {error:deleteError}=await db.storage.from("profile-photos").remove([oldAvatarPath]);
-      if(deleteError)console.warn("Previous profile photo could not be removed:",deleteError.message);
+      try{
+        const {error:deleteError}=await db.storage.from("profile-photos").remove([oldAvatarPath]);
+        if(deleteError)console.warn("Previous profile photo could not be removed:",deleteError.message);
+      }catch(deleteError){
+        console.warn("Previous profile photo could not be removed:",deleteError?.message||deleteError);
+      }
     }
     if(profilePhotoPreview){const url=safeHttpUrl(profile.avatar_url);profilePhotoPreview.innerHTML=url? `<img src="${safe(url)}" alt="Current business profile photo">`:"EM";}
     if(profilePhotoInput){profilePhotoInput.value="";profilePhotoInput.dataset.remove="false";}
@@ -4374,8 +4378,12 @@ document.getElementById("sellerProfileForm").addEventListener("submit",async e=>
     status.textContent="Your seller profile and private contact details have been saved successfully.";
   }catch(error){
     if(uploadedAvatarPath&&!publicProfileSaved&&user?.id===activeUserId){
-      const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);
-      if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);
+      try{
+        const {error:cleanupError}=await db.storage.from("profile-photos").remove([uploadedAvatarPath]);
+        if(cleanupError)console.warn("New profile photo cleanup failed:",cleanupError.message);
+      }catch(cleanupError){
+        console.warn("New profile photo cleanup failed:",cleanupError?.message||cleanupError);
+      }
     }
     if(user?.id===activeUserId){
       status.textContent=publicProfileSaved
