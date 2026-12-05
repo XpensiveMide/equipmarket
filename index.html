@@ -4490,7 +4490,9 @@ const listingData = {
 
 
 
+let editListingLoadGeneration=0;
 async function editListing(id) {
+  const loadGeneration=++editListingLoadGeneration;
   const listingFormInProgress = document.getElementById("newListing");
   if (listingFormInProgress?.dataset.saving === "true") {
     alert("Please wait for the current listing to finish saving before opening another listing.");
@@ -4508,7 +4510,7 @@ async function editListing(id) {
     .eq("seller_id", listingOwnerId)
     .single();
 
-  if(user?.id!==listingOwnerId)return;
+  if(user?.id!==listingOwnerId||loadGeneration!==editListingLoadGeneration)return;
   if (error) {
     alert("Could not open listing: " + error.message);
     return;
@@ -4519,7 +4521,7 @@ async function editListing(id) {
     .select("postal_code,location_address")
     .eq("listing_id",id)
     .maybeSingle();
-  if(user?.id!==listingOwnerId)return;
+  if(user?.id!==listingOwnerId||loadGeneration!==editListingLoadGeneration)return;
   if(privateLocationError){
     alert("Could not load this listing's private location details: "+privateLocationError.message);
     return;
@@ -4543,7 +4545,7 @@ async function editListing(id) {
   form.elements.namedItem("price").value = data.price ?? "";
   form.elements.namedItem("currency").value = data.currency || "USD";
   await setLocationValues("listing",data);
-  if(user?.id!==listingOwnerId)return;
+  if(user?.id!==listingOwnerId||loadGeneration!==editListingLoadGeneration)return;
   form.elements.namedItem("postal_code").value = privateLocation?.postal_code || "";
   form.elements.namedItem("location_address").value = privateLocation?.location_address || "";
   form.elements.namedItem("description").value = data.description || "";
