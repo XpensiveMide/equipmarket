@@ -3063,14 +3063,8 @@ function showDashboardSection(section,button){
     item.classList.remove("active");
   });
 
-  if(button){
-    button.classList.add("active");
-  }else{
-    const defaultButton=document.querySelector(
-      '.em-dashboard-nav button[onclick*="overview"]'
-    );
-    if(defaultButton) defaultButton.classList.add("active");
-  }
+  const activeButton=button||Array.from(document.querySelectorAll(".em-dashboard-nav button")).find(item=>item.getAttribute("onclick")?.includes("showDashboardSection('"+section+"'"));
+  if(activeButton)activeButton.classList.add("active");
 
   const heading=document.querySelector(".em-dashboard-heading h2");
 
