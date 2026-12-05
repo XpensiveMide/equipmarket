@@ -3187,6 +3187,7 @@ async function loadMessages(){
     if(draft)replyDrafts.set(section.dataset.conversation,draft);
   });
   if(!box.querySelector(".conversation"))box.textContent="Loading conversations...";
+  try{
 
   // Fetch messages independently of the listings relationship. This avoids
   // a missing/ambiguous PostgREST foreign-key relationship breaking the inbox.
@@ -3307,6 +3308,22 @@ async function loadMessages(){
   subscribeEquipCommunication();
   loadSharedEquipLocations();
   await hydrateVoiceNotePlayers(activeUserId,loadGeneration);
+  }catch(loadError){
+    if(user?.id!==activeUserId||loadGeneration!==messageLoadGeneration)return;
+    console.error("Conversation loading failed:",loadError?.message||loadError);
+    const message="Some conversation details could not be loaded. Check your connection and refresh messages.";
+    const existingError=box.querySelector(".message-load-error");
+    if(existingError)existingError.textContent=message;
+    else if(box.querySelector(".conversation")){
+      const notice=document.createElement("p");
+      notice.className="message-load-error muted";
+      notice.setAttribute("role","status");
+      notice.textContent=message;
+      box.prepend(notice);
+    }else{
+      box.textContent=message;
+    }
+  }
 }
 
 // Delegated handler keeps reply forms working after conversations refresh.
