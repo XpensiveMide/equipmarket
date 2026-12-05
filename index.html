@@ -743,6 +743,10 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .message-bubble p{margin:0;line-height:1.45;font-size:14px;white-space:pre-wrap}
 .message-time{font-size:10px;color:#77736b;text-align:right;margin-top:5px}
 .em-voice-card{display:flex;align-items:center;gap:10px;min-width:min(265px,66vw)}
+.em-translate-button{display:block;margin:7px 0 0;padding:5px 9px!important;border:1px solid #cbb88f!important;border-radius:12px!important;background:#fff!important;color:#66502d!important;font-size:11px!important}
+.em-translate-button:disabled{opacity:.6;cursor:wait}
+.em-translation-result{margin-top:7px;padding:9px 10px;border-left:3px solid #b99a62;border-radius:5px;background:#fffdf8;color:#34312b;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.em-translation-result[hidden]{display:none}
 .em-voice-play{width:38px;height:38px;flex:0 0 38px;border-radius:50%;padding:0!important;background:#b99a62!important;color:#fff!important;display:grid;place-items:center;font-size:15px}
 .em-voice-track{flex:1;min-width:0}.em-voice-wave{height:30px;display:flex;align-items:center;gap:2px;overflow:hidden}
 .em-voice-wave span{display:block;flex:1;min-width:2px;border-radius:4px;background:#a88b57;height:var(--h)}
@@ -1121,6 +1125,15 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
     <h3>Account Settings</h3>
     <p class="muted">Your signed-in EquipMarket account.</p>
     <p>Account email: <strong id="dashboardAccountEmail">Loading...</strong></p>
+    <label for="messagePreferredLanguage">Preferred language for messages and voice-note translations</label>
+    <select id="messagePreferredLanguage">
+      <option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option>
+      <option value="pt">Portuguese</option><option value="de">German</option><option value="it">Italian</option>
+      <option value="ar">Arabic</option><option value="zh">Chinese (Simplified)</option><option value="ja">Japanese</option>
+      <option value="ko">Korean</option><option value="sw">Swahili</option><option value="ha">Hausa</option>
+    </select>
+    <button type="button" class="secondary" id="saveMessageLanguage" onclick="saveMessageLanguagePreference()">Save language preference</button>
+    <p class="muted" id="messageLanguageStatus" aria-live="polite">Translations are generated when you request them. Original messages and voice notes stay unchanged.</p>
     <button type="button" class="secondary" onclick="logout()">Sign out</button>
   </div>
 </div>
@@ -3048,6 +3061,7 @@ function showDashboard(){
   loadBuyerVerification();
   loadAccountVerification();
   loadSellerProfile();
+  loadMessageLanguagePreference();
 
   showDashboardSection("overview");
 }
@@ -3181,6 +3195,99 @@ async function saveReportStatus(reportId){
  }
 }
 
+let emPreferredLanguage="en";
+const emLanguageNames={en:"English",fr:"French",es:"Spanish",pt:"Portuguese",de:"German",it:"Italian",ar:"Arabic",zh:"Chinese",ja:"Japanese",ko:"Korean",sw:"Swahili",ha:"Hausa"};
+async function loadMessageLanguagePreference(){
+  if(!db||!user)return;
+  const activeUserId=user.id;
+  const status=document.getElementById("messageLanguageStatus");
+  try{
+    const {data,error}=await db.from("user_preferences").select("preferred_language").eq("user_id",activeUserId).maybeSingle();
+    if(user?.id!==activeUserId)return;
+    if(error)throw error;
+    emPreferredLanguage=data?.preferred_language||"en";
+    const select=document.getElementById("messagePreferredLanguage");
+    if(select)select.value=emPreferredLanguage;
+    if(status)status.textContent="Your preferred translation language is "+(emLanguageNames[emPreferredLanguage]||"English")+".";
+  }catch(error){
+    if(user?.id!==activeUserId)return;
+    console.warn("Message language preference could not be loaded:",error?.message||error);
+    if(status)status.textContent="Could not load your language preference. You can still try English translations.";
+  }
+}
+async function saveMessageLanguagePreference(){
+  const select=document.getElementById("messagePreferredLanguage");
+  const button=document.getElementById("saveMessageLanguage");
+  const status=document.getElementById("messageLanguageStatus");
+  if(!db||!user){if(status)status.textContent="Please sign in again.";return;}
+  const activeUserId=user.id;
+  const language=select?.value||"en";
+  if(!Object.prototype.hasOwnProperty.call(emLanguageNames,language)){if(status)status.textContent="Choose a supported language.";return;}
+  if(button)button.disabled=true;
+  if(status)status.textContent="Saving language preference...";
+  try{
+    const {error}=await db.from("user_preferences").upsert({user_id:activeUserId,preferred_language:language,updated_at:new Date().toISOString()},{onConflict:"user_id"});
+    if(user?.id!==activeUserId)return;
+    if(error)throw error;
+    emPreferredLanguage=language;
+    if(status)status.textContent="Saved. Messages and voice-note transcripts will translate into "+emLanguageNames[language]+".";
+  }catch(error){
+    if(user?.id===activeUserId&&status)status.textContent="Could not save language preference: "+(error?.message||"Please try again.");
+  }finally{
+    if(user?.id===activeUserId&&button)button.disabled=false;
+  }
+}
+async function translateEquipMessage(button,messageId,attachmentId=""){
+  const line=button?.closest(".message-line");
+  const result=line?.querySelector(".em-translation-result");
+  if(!line||!result||!db||!user)return;
+  const activeUserId=user.id;
+  const originalLabel=button.textContent;
+  button.disabled=true;
+  button.textContent=attachmentId?"Transcribing...":"Translating...";
+  result.hidden=false;
+  result.textContent="Preparing secure translation...";
+  try{
+    const {data:{session}}=await db.auth.getSession();
+    if(user?.id!==activeUserId||!session?.access_token)throw new Error("Your session expired. Please sign in again.");
+    let response;
+    if(attachmentId){
+      const audio=line.querySelector("audio.em-voice-audio");
+      const path=audio?.dataset.storagePath;
+      if(!path)throw new Error("The voice note is not available.");
+      const {data,error}=await db.storage.from(EM_VOICE_BUCKET).createSignedUrl(path,300);
+      if(user?.id!==activeUserId)throw new Error("Your account changed. Please try again.");
+      if(error||!data?.signedUrl)throw error||new Error("A secure voice-note link is unavailable.");
+      const audioResponse=await fetch(data.signedUrl);
+      if(!audioResponse.ok)throw new Error("Could not load the original voice note.");
+      const blob=await audioResponse.blob();
+      if(blob.size>8*1024*1024)throw new Error("This voice note is larger than the 8 MB transcription limit. The original audio is still available to play.");
+      const form=new FormData();
+      form.append("messageId",messageId);
+      form.append("attachmentId",attachmentId);
+      form.append("audio",blob,"voice-note");
+      response=await fetch("/api/message-translation",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},body:form});
+    }else{
+      response=await fetch("/api/message-translation",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({messageId})});
+    }
+    if(user?.id!==activeUserId)throw new Error("Your account changed. Please sign in again.");
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(payload.error||"Translation failed. Please try again.");
+    const sourceName=emLanguageNames[payload.sourceLanguage]||payload.sourceLanguage||"Original";
+    const targetName=emLanguageNames[payload.targetLanguage]||payload.targetLanguage||"your language";
+    result.textContent=(attachmentId?"Transcript ("+sourceName+"): "+payload.originalText+"\n\n":"")+"Translation ("+targetName+"): "+payload.translatedText;
+    result.hidden=false;
+    button.textContent="Translate again";
+  }catch(error){
+    if(user?.id===activeUserId){
+      result.textContent=error?.message||"Translation is temporarily unavailable.";
+      result.hidden=false;
+      button.textContent=originalLabel;
+    }
+  }finally{
+    if(user?.id===activeUserId)button.disabled=false;
+  }
+}
 let messageLoadGeneration=0;
 let messageRefreshPending=false;
 async function loadMessages(){
@@ -3289,7 +3396,11 @@ async function loadMessages(){
                   <div class="em-voice-duration"><span class="em-voice-current">0:00</span><span class="em-voice-total">${Math.max(1,Math.round(Number(a.duration_seconds)||0))} sec</span></div>
                 </div>
                 <audio class="em-voice-audio" preload="none" data-storage-path="${safe(a.storage_path)}"></audio>
-              </div>`).join(""):`<p>${safe(m.message)}</p>`}
+                <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}','${safe(a.id)}')">Transcribe & translate</button>
+                <div class="em-translation-result" hidden aria-live="polite"></div>
+              </div>`).join(""):`<div class="em-message-text"><p>${safe(m.message)}</p></div>
+              <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}')">Translate</button>
+              <div class="em-translation-result" hidden aria-live="polite"></div>`}
               <div class="message-time">${safe(stamp)}</div>
             </div>
           </div>`;
