@@ -1955,17 +1955,19 @@ async function requireLogin(){
 }
 
 async function logout(){
-  if(db) await db.auth.signOut();
-  user=null;
+  if(!db)return;
+  try{
+    const {error}=await db.auth.signOut();
+    if(error)throw error;
+  }catch(error){
+    console.error("Sign-out failed:",error?.message||error);
+    const status=document.getElementById("profileStatus");
+    if(status)status.textContent="Could not sign out: "+(error?.message||"Please try again.");
+    return;
+  }
 
-  if(messagePoller) clearInterval(messagePoller);
-  messagePoller=null;
-  notificationUserId=null;
-  knownIncomingMessageIds=new Set();
-  notificationBaselineLoaded=false;
-  isAdmin=false;
-
-  updateNav();
+  // The auth-state listener owns session and private-data cleanup. Only hide
+  // the dashboards after Supabase confirms that the session was signed out.
   document.getElementById("dashboard").style.display="none";
   document.getElementById("adminDashboard").style.display="none";
 }
