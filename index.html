@@ -1345,7 +1345,16 @@ async function loadSellerVerification(){
  form.style.display="block";
  statusBox.textContent="Checking your application...";
  const checkedUser=user.id;
- const {data,error}=await db.from("seller_verifications").select("id,business_name,seller_type,country,city,phone,website,document_path,document_name,status,admin_notes,created_at,reviewed_at").eq("seller_id",checkedUser).maybeSingle();
+ let data,error;
+ try{
+  const result=await db.from("seller_verifications").select("id,business_name,seller_type,country,city,phone,website,document_path,document_name,status,admin_notes,created_at,reviewed_at").eq("seller_id",checkedUser).maybeSingle();
+  data=result.data;error=result.error;
+ }catch(loadError){
+  if(user?.id!==checkedUser||loadGeneration!==sellerVerificationLoadGeneration)return;
+  statusBox.textContent="Could not load verification status. Check your connection and try again.";
+  console.error("Seller verification status request failed:",loadError);
+  return;
+ }
  if(user?.id!==checkedUser||loadGeneration!==sellerVerificationLoadGeneration)return;
  if(error){statusBox.textContent="Could not load verification status: "+error.message;return}
  currentSellerVerification=data||null;
@@ -1394,13 +1403,22 @@ async function loadBuyerVerification() {
 
   const checkedUser = user.id;
 
-  const { data, error } = await db
-    .from("buyer_verification_requests")
-    .select("id,full_name,country,phone,document_name,status,admin_notes,created_at")
-    .eq("buyer_id", checkedUser)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  let data,error;
+  try{
+    const result=await db
+      .from("buyer_verification_requests")
+      .select("id,full_name,country,phone,document_name,status,admin_notes,created_at")
+      .eq("buyer_id", checkedUser)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    data=result.data;error=result.error;
+  }catch(loadError){
+    if(user?.id!==checkedUser||loadGeneration!==buyerVerificationLoadGeneration)return;
+    statusBox.textContent="Could not load buyer verification status. Check your connection and try again.";
+    console.error("Buyer verification status request failed:",loadError);
+    return;
+  }
 
   if (user?.id !== checkedUser||loadGeneration!==buyerVerificationLoadGeneration) return;
 
