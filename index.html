@@ -3220,6 +3220,7 @@ async function loadMessageLanguagePreference(){
     if(user?.id!==activeUserId)return;
     if(error)throw error;
     emPreferredLanguage=data?.preferred_language||"en";
+    document.querySelectorAll(".em-message-language").forEach(item=>{item.value=emPreferredLanguage;});
     const select=document.getElementById("messagePreferredLanguage");
     if(select)select.value=emPreferredLanguage;
     if(status)status.textContent="Your preferred translation language is "+(emLanguageNames[emPreferredLanguage]||"English")+".";
@@ -3244,6 +3245,7 @@ async function saveMessageLanguagePreference(){
     if(user?.id!==activeUserId)return;
     if(error)throw error;
     emPreferredLanguage=language;
+    document.querySelectorAll(".em-message-language").forEach(item=>{item.value=language;});
     if(status)status.textContent="Saved. Messages and voice-note transcripts will translate into "+emLanguageNames[language]+".";
   }catch(error){
     if(user?.id===activeUserId&&status)status.textContent="Could not save language preference: "+(error?.message||"Please try again.");
