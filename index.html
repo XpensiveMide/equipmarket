@@ -3529,7 +3529,9 @@ async function startEquipCall(listingId,recipientId,callType){
         await cleanupEquipCall();
         await loadIncomingEquipCalls();
       }else if(user?.id===callerId&&emCurrentCall===callState){
-        // No row means the call was already closed or the timeout lost a race.
+        // A competing decline/end update may have won. Re-read its final status
+        // so a missed Realtime event cannot leave the caller stuck in the call UI.
+        await syncEquipCallState(row.id);
         if(timeoutError)setCallStatus("Could not confirm call timeout. Please end the call and try again.");
       }
     },45000);
@@ -3584,7 +3586,7 @@ async function subscribeToEquipCall(callId){
       const row=p.new;
       if(row.status==="ended"||row.status==="declined"||row.status==="missed"){
         setCallStatus("Call "+row.status+".");
-        setTimeout(()=>{if(emCurrentCall?.userId===callUserId&&emCurrentCall?.callId===callId)cleanupEquipCall();},900);
+        scheduleEquipCallCleanup(callState,callUserId,callId);
         return;
       }
       if(callState.role==="caller"&&row.answer&&!callState.pc.remoteDescription){
@@ -3642,13 +3644,24 @@ async function subscribeToEquipCall(callId){
   emCallChannel=channel;
   await syncExistingEquipSignals(callId);
 }
+function scheduleEquipCallCleanup(callState,callUserId,callId){
+  if(callState.terminalCleanupTimer)clearTimeout(callState.terminalCleanupTimer);
+  callState.terminalCleanupTimer=setTimeout(()=>{
+    callState.terminalCleanupTimer=null;
+    if(user?.id===callUserId&&emCurrentCall===callState&&callState.callId===callId)cleanupEquipCall();
+  },900);
+}
 async function syncEquipCallState(callId){
   const callState=emCurrentCall;
   const callUserId=callState?.userId;
   if(!callUserId||user?.id!==callUserId||callState.callId!==callId)return;
   const {data,error}=await db.from("call_sessions").select("status,answer").eq("id",callId).maybeSingle();
   if(error||!data||user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
-  if(data.status==="declined"||data.status==="ended"||data.status==="missed"){setCallStatus("Call "+data.status+".");return;}
+  if(data.status==="declined"||data.status==="ended"||data.status==="missed"){
+    setCallStatus("Call "+data.status+".");
+    scheduleEquipCallCleanup(callState,callUserId,callId);
+    return;
+  }
   if(callState.role==="caller"&&data.answer&&!callState.pc.remoteDescription){
     await callState.pc.setRemoteDescription(data.answer);
     if(user?.id!==callUserId||emCurrentCall!==callState||callState.callId!==callId)return;
@@ -3775,6 +3788,7 @@ async function cleanupEquipCall(){
  emCurrentCall=null;
  if(activeCall){
   if(activeCall.ringTimeout)clearTimeout(activeCall.ringTimeout);
+  if(activeCall.terminalCleanupTimer)clearTimeout(activeCall.terminalCleanupTimer);
   if(activeCall.realtimeRetryTimer)clearTimeout(activeCall.realtimeRetryTimer);
   activeCall.realtimeRetryTimer=null;
   activeCall.pc?.close();
