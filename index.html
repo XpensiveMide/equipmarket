@@ -4114,10 +4114,16 @@ function setLocationStateValue(prefix, value){
   else if(value){select.value=LOCATION_MANUAL_VALUE;if(other){other.style.display="block";other.value=value;}}
   else {select.value="";if(other){other.style.display="none";other.value="";}}
 }
+const locationStateLoadGeneration={listing:0,profile:0};
+const locationCityLoadGeneration={listing:0,profile:0};
+const locationPostalLoadGeneration={listing:0,profile:0};
 async function loadLocationStates(prefix, country, selectedState=""){
+  const generation=locationStateLoadGeneration[prefix]=(locationStateLoadGeneration[prefix]||0)+1;
   const stateInput=document.getElementById(prefix+"State");
   const cityInput=document.getElementById(prefix+"City");
+  const countryInput=document.getElementById(prefix+"Country");
   if(!stateInput||!cityInput)return;
+  locationCityLoadGeneration[prefix]=(locationCityLoadGeneration[prefix]||0)+1;
   fillStateSelect(prefix,[]);
   fillDatalist(prefix+"CityOptions",[]);
   cityInput.value="";
@@ -4132,12 +4138,22 @@ async function loadLocationStates(prefix, country, selectedState=""){
       states=(json.data?.states||[]).map(x=>typeof x==="string"?x:x.name).filter(Boolean);
       locationStateCache.set(country,states);
     }
+    if(locationStateLoadGeneration[prefix]!==generation||countryInput?.value!==country)return;
     fillStateSelect(prefix,states);
-  }catch(err){console.warn("Could not load states for",country,err);}
-  if(selectedState){setLocationStateValue(prefix,selectedState);await loadLocationCities(prefix,country,selectedState);}
+  }catch(err){
+    if(locationStateLoadGeneration[prefix]===generation&&countryInput?.value===country)console.warn("Could not load states for",country,err);
+  }
+  if(selectedState&&locationStateLoadGeneration[prefix]===generation&&countryInput?.value===country){
+    setLocationStateValue(prefix,selectedState);
+    await loadLocationCities(prefix,country,selectedState);
+  }
 }
 async function loadLocationCities(prefix,country,state){
-  const cityInput=document.getElementById(prefix+"City"); if(!cityInput)return;
+  const generation=locationCityLoadGeneration[prefix]=(locationCityLoadGeneration[prefix]||0)+1;
+  const cityInput=document.getElementById(prefix+"City");
+  const countryInput=document.getElementById(prefix+"Country");
+  const stateInput=document.getElementById(prefix+"State");
+  if(!cityInput)return;
   fillDatalist(prefix+"CityOptions",[]);
   if(!country||!state)return;
   const key=country.toLowerCase()+"|"+state.toLowerCase();
@@ -4149,8 +4165,14 @@ async function loadLocationCities(prefix,country,state){
       const json=await response.json(); cities=Array.isArray(json.data)?json.data:[];
       locationCityCache.set(key,cities);
     }
+    const selectedState=stateInput?.value===LOCATION_MANUAL_VALUE
+      ? document.getElementById(prefix+"StateOther")?.value.trim()
+      : stateInput?.value.trim();
+    if(locationCityLoadGeneration[prefix]!==generation||countryInput?.value!==country||selectedState?.toLowerCase()!==state.toLowerCase())return;
     fillDatalist(prefix+"CityOptions",cities);
-  }catch(err){console.warn("Could not load cities for",country,state,err);}
+  }catch(err){
+    if(locationCityLoadGeneration[prefix]===generation&&countryInput?.value===country)console.warn("Could not load cities for",country,state,err);
+  }
 }
 function setupLocationPrefix(prefix){
   const country=document.getElementById(prefix+"Country");
@@ -4186,7 +4208,9 @@ async function lookupPostalLocation(prefix){
   const city=document.getElementById(prefix+"City");
   const code=postal?.value.trim();
   if(!country?.value||!code){alert("Select a country and enter a postal code first. The postal code is optional.");return;}
-  const iso=locationIsoMap[country.value.toLowerCase()];
+  const selectedCountry=country.value;
+  const generation=locationPostalLoadGeneration[prefix]=(locationPostalLoadGeneration[prefix]||0)+1;
+  const iso=locationIsoMap[selectedCountry.toLowerCase()];
   if(!iso){alert("Automatic postal lookup is not available for this country. You can still choose or type the location manually.");return;}
   const button=document.querySelector(`[data-postal-lookup="${prefix}"]`);
   if(button){button.disabled=true;button.textContent="Searching…";}
@@ -4194,14 +4218,18 @@ async function lookupPostalLocation(prefix){
     const response=await fetch(`${POSTAL_API}/${encodeURIComponent(iso)}/${encodeURIComponent(code)}`);
     if(!response.ok)throw new Error("Postal code not found or not supported");
     const data=await response.json();
+    if(locationPostalLoadGeneration[prefix]!==generation||country?.value!==selectedCountry||postal?.value.trim()!==code)return;
     const place=data.places?.[0];
     if(!place)throw new Error("No matching place was returned");
-    await loadLocationStates(prefix,country.value,place.state||"");
+    await loadLocationStates(prefix,selectedCountry,place.state||"");
+    if(locationPostalLoadGeneration[prefix]!==generation||country?.value!==selectedCountry||postal?.value.trim()!==code)return;
     if(state)setLocationStateValue(prefix,place.state||"");
     if(city)city.value=place["place name"]||"";
     alert("Location found. Please check the country, state and city before saving.");
-  }catch(err){alert("We could not find that postal code. You can still select or type your location manually. "+err.message);}
-  finally{if(button){button.disabled=false;button.textContent="Find location";}}
+  }catch(err){
+    if(locationPostalLoadGeneration[prefix]===generation&&country?.value===selectedCountry&&postal?.value.trim()===code)alert("We could not find that postal code. You can still select or type your location manually. "+err.message);
+  }
+  finally{if(locationPostalLoadGeneration[prefix]===generation&&button){button.disabled=false;button.textContent="Find location";}}
 }
 setupLocationPrefix("listing");
 setupLocationPrefix("profile");
