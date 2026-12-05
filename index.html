@@ -4180,7 +4180,13 @@ function setupLocationPrefix(prefix){
   const city=document.getElementById(prefix+"City");
   const other=document.getElementById(prefix+"StateOther");
   if(!country||!state||!city)return;
-  country.addEventListener("change",()=>{state.value="";city.value="";if(other){other.value="";other.style.display="none";}loadLocationStates(prefix,country.value);});
+  const postalButton=document.querySelector(`[data-postal-lookup="${prefix}"]`);
+  const cancelPostalLookup=()=>{
+    locationPostalLoadGeneration[prefix]=(locationPostalLoadGeneration[prefix]||0)+1;
+    if(postalButton){postalButton.disabled=false;postalButton.textContent="Find location";}
+  };
+  country.addEventListener("change",()=>{cancelPostalLookup();state.value="";city.value="";if(other){other.value="";other.style.display="none";}loadLocationStates(prefix,country.value);});
+  document.getElementById(prefix+"PostalCode")?.addEventListener("input",cancelPostalLookup);
   state.addEventListener("change",()=>{
     city.value="";
     if(other){other.style.display=state.value===LOCATION_MANUAL_VALUE?"block":"none";if(state.value!==LOCATION_MANUAL_VALUE)other.value="";}
