@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://ceddpmvwujfjsfxmakis.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_LoBKOyhhOIPxw834ZpqQSA_D8ffod6m";
-const SUPPORTED_LANGUAGES = new Set(["en","fr","es","pt","de","it","ar","zh","ko","sw"]);
+const SUPPORTED_LANGUAGES = new Set(["en","fr","es","pt","de","it","ar","zh","ko"]);
 const NO_STORE = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 
 function fail(status, message) {
@@ -28,7 +28,7 @@ async function detectLanguage(AI, text) {
     messages: [
       {
         role: "system",
-        content: "Identify the main language of the supplied text. Reply with exactly one lowercase ISO 639-1 code from this list only: en, fr, es, pt, de, it, ar, zh, ko, sw. If the language is not in the list or cannot be identified, reply unsupported. Do not explain."
+        content: "Identify the main language of the supplied text. Reply with exactly one lowercase ISO 639-1 code from this list only: en, fr, es, pt, de, it, ar, zh, ko. If the language is not in the list or cannot be identified, reply unsupported. Do not explain."
       },
       { role: "user", content: text.slice(0, 1800) }
     ],
