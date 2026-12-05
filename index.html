@@ -756,6 +756,7 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .em-voice-card{flex-wrap:wrap}
 .em-voice-card .em-translate-button,.em-voice-card .em-translation-result{flex-basis:100%}
 .em-translate-button{display:block;margin:7px 0 0;padding:5px 9px!important;border:1px solid #cbb88f!important;border-radius:12px!important;background:#fff!important;color:#66502d!important;font-size:11px!important}
+.em-message-language{display:block;max-width:100%;margin:7px 0 0;padding:5px 8px;border:1px solid #d8cfbd;border-radius:8px;background:#fffdf8;color:#34312b;font-size:11px}
 .em-translate-button:disabled{opacity:.6;cursor:wait}
 .em-translation-result{margin-top:7px;padding:9px 10px;border-left:3px solid #b99a62;border-radius:5px;background:#fffdf8;color:#34312b;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .em-translation-result[hidden]{display:none}
@@ -1139,10 +1140,10 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
     <p>Account email: <strong id="dashboardAccountEmail">Loading...</strong></p>
     <label for="messagePreferredLanguage">Preferred language for messages and voice-note translations</label>
     <select id="messagePreferredLanguage">
-      <option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option>
+      <option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option>
       <option value="pt">Portuguese</option><option value="de">German</option><option value="it">Italian</option>
-      <option value="ar">Arabic</option><option value="zh">Chinese (Simplified)</option>
-      <option value="ko">Korean</option>
+      <option value="ar">Arabic</option><option value="zh">Chinese (Simplified)</option><option value="ja">Japanese</option>
+      <option value="ko">Korean</option><option value="ha">Hausa</option><option value="sw">Swahili</option><option value="yo">Yoruba</option>
     </select>
     <button type="button" class="secondary" id="saveMessageLanguage" onclick="saveMessageLanguagePreference()">Save language preference</button>
     <p class="muted" id="messageLanguageStatus" aria-live="polite">Translations are generated when you request them. Original messages and voice notes stay unchanged.</p>
@@ -3208,7 +3209,8 @@ async function saveReportStatus(reportId){
 }
 
 let emPreferredLanguage="en";
-const emLanguageNames={en:"English",fr:"French",es:"Spanish",pt:"Portuguese",de:"German",it:"Italian",ar:"Arabic",zh:"Chinese",ko:"Korean"};
+const emLanguageNames={en:"English",es:"Spanish",fr:"French",pt:"Portuguese",de:"German",it:"Italian",ar:"Arabic",zh:"Chinese",ja:"Japanese",ko:"Korean",ha:"Hausa",sw:"Swahili",yo:"Yoruba"};
+function renderMessageLanguageSelect(){return '<select class="em-message-language" aria-label="Translate this message into">'+Object.entries(emLanguageNames).map(([code,name])=>'<option value="'+code+'"'+(code===emPreferredLanguage?' selected':'')+'>'+name+'</option>').join('')+'</select>'}
 async function loadMessageLanguagePreference(){
   if(!db||!user)return;
   const activeUserId=user.id;
@@ -3255,6 +3257,8 @@ async function translateEquipMessage(button,messageId,attachmentId=""){
   if(!line||!result||!db||!user)return;
   const activeUserId=user.id;
   const originalLabel=button.textContent;
+  const languageSelect=line.querySelector(".em-message-language");
+  const targetLanguage=languageSelect?.value||emPreferredLanguage||"en";
   button.disabled=true;
   button.textContent=attachmentId?"Transcribing...":"Translating...";
   result.hidden=false;
@@ -3277,10 +3281,11 @@ async function translateEquipMessage(button,messageId,attachmentId=""){
       const form=new FormData();
       form.append("messageId",messageId);
       form.append("attachmentId",attachmentId);
+      form.append("targetLanguage",targetLanguage);
       form.append("audio",blob,"voice-note");
       response=await fetch("/api/message-translation",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},body:form});
     }else{
-      response=await fetch("/api/message-translation",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({messageId})});
+      response=await fetch("/api/message-translation",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({messageId,targetLanguage})});
     }
     if(user?.id!==activeUserId)throw new Error("Your account changed. Please sign in again.");
     const payload=await response.json().catch(()=>({}));
@@ -3408,9 +3413,11 @@ async function loadMessages(){
                   <div class="em-voice-duration"><span class="em-voice-current">0:00</span><span class="em-voice-total">${Math.max(1,Math.round(Number(a.duration_seconds)||0))} sec</span></div>
                 </div>
                 <audio class="em-voice-audio" preload="none" data-storage-path="${safe(a.storage_path)}"></audio>
+                ${renderMessageLanguageSelect()}
                 <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}','${safe(a.id)}')">Transcribe & translate</button>
                 <div class="em-translation-result" hidden aria-live="polite"></div>
               </div>`).join(""):`<div class="em-message-text"><p>${safe(m.message)}</p></div>
+              ${renderMessageLanguageSelect()}
               <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}')">Translate</button>
               <div class="em-translation-result" hidden aria-live="polite"></div>`}
               <div class="message-time">${safe(stamp)}</div>
