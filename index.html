@@ -4872,7 +4872,12 @@ const listingData = {
   } catch (error) {
     // Keep uploaded images if the listing save succeeded; its record now references them.
     if (!listingSaved && uploadedPaths.length && user?.id === listingOwnerId) {
-      await db.storage.from("listing-images").remove(uploadedPaths);
+      try{
+        const {error:cleanupError}=await db.storage.from("listing-images").remove(uploadedPaths);
+        if(cleanupError)console.warn("Unused listing photos could not be cleaned up:",cleanupError.message);
+      }catch(cleanupError){
+        console.warn("Unused listing photos could not be cleaned up:",cleanupError?.message||cleanupError);
+      }
     }
 
     if(user?.id===listingOwnerId)alert(listingSaved
