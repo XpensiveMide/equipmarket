@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://ceddpmvwujfjsfxmakis.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_LoBKOyhhOIPxw834ZpqQSA_D8ffod6m";
-const SUPPORTED_LANGUAGES = new Set(["en","fr","es","pt","de","it","ar","zh","ko"]);
+const SUPPORTED_LANGUAGES = new Set(["en","es","fr","pt","de","it","ar","zh","ja","ko","ha","sw","yo"]);
 const NO_STORE = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 
 function fail(status, message) {
@@ -37,7 +37,7 @@ async function detectLanguage(AI, text) {
     messages: [
       {
         role: "system",
-        content: "Identify the main language of the supplied text. Reply with exactly one lowercase ISO 639-1 code from this list only: en, fr, es, pt, de, it, ar, zh, ko. If the language is not in the list or cannot be identified, reply unsupported. Do not explain."
+        content: "Identify the main language of the supplied text. Reply with exactly one lowercase language code from this list only: en, es, fr, pt, de, it, ar, zh, ja, ko, ha, sw, yo. If the language is not in the list or cannot be identified, reply unsupported. Do not explain."
       },
       { role: "user", content: text.slice(0, 1800) }
     ],
@@ -90,6 +90,7 @@ export async function onRequestPost({ request, env }) {
     const isForm = (request.headers.get("Content-Type") || "").toLowerCase().includes("multipart/form-data");
     let messageId = "";
     let attachmentId = "";
+    let requestedTargetLanguage = "";
     let audioFile = null;
     let mode = "text";
 
@@ -97,6 +98,7 @@ export async function onRequestPost({ request, env }) {
       const form = await request.formData();
       messageId = String(form.get("messageId") || "");
       attachmentId = String(form.get("attachmentId") || "");
+      requestedTargetLanguage = String(form.get("targetLanguage") || "").trim().toLowerCase();
       audioFile = form.get("audio");
       mode = "voice";
       if (!(audioFile instanceof File)) return fail(400, "The voice-note audio is missing.");
@@ -109,6 +111,7 @@ export async function onRequestPost({ request, env }) {
     } else {
       const body = await request.json().catch(() => null);
       messageId = String(body?.messageId || "");
+      requestedTargetLanguage = String(body?.targetLanguage || "").trim().toLowerCase();
     }
 
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(messageId)) {
@@ -178,8 +181,9 @@ export async function onRequestPost({ request, env }) {
       "/rest/v1/user_preferences?user_id=eq." + encodeURIComponent(authUser.id) + "&select=preferred_language",
       authorization
     );
-    const targetLanguage = String(preferences?.[0]?.preferred_language || "en");
-    if (!SUPPORTED_LANGUAGES.has(targetLanguage)) return fail(400, "Your preferred language is not supported.");
+    const preferredLanguage = String(preferences?.[0]?.preferred_language || "en");
+    const targetLanguage = requestedTargetLanguage || preferredLanguage;
+    if (!SUPPORTED_LANGUAGES.has(targetLanguage)) return fail(400, "Choose a supported translation language.");
 
     failureStage = "source-language detection";
     const sourceLanguage = await detectLanguage(env.AI, sourceText);
