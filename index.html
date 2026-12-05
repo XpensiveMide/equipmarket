@@ -755,7 +755,7 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 .em-voice-card{display:flex;align-items:center;gap:10px;min-width:min(265px,66vw)}
 .em-voice-card{flex-wrap:wrap}
 .em-voice-card .em-translate-button,.em-voice-card .em-translation-result{flex-basis:100%}
-.em-translate-button{display:block;margin:7px 0 0;padding:5px 9px!important;border:1px solid #cbb88f!important;border-radius:12px!important;background:#fff!important;color:#66502d!important;font-size:11px!important}
+.em-translate-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px}.em-translate-language{max-width:150px;padding:6px 8px;border:1px solid #cbb88f;border-radius:9px;background:#fffdf8;color:#34312b;font-size:12px}.em-translate-controls .em-translate-button{margin:0}.em-translate-button{display:block;margin:7px 0 0;padding:5px 9px!important;border:1px solid #cbb88f!important;border-radius:12px!important;background:#fff!important;color:#66502d!important;font-size:11px!important}
 .em-message-language{display:block;max-width:100%;margin:7px 0 0;padding:5px 8px;border:1px solid #d8cfbd;border-radius:8px;background:#fffdf8;color:#34312b;font-size:11px}
 .em-translate-button:disabled{opacity:.6;cursor:wait}
 .em-translation-result{margin-top:7px;padding:9px 10px;border-left:3px solid #b99a62;border-radius:5px;background:#fffdf8;color:#34312b;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -3414,11 +3414,11 @@ async function loadMessages(){
                 </div>
                 <audio class="em-voice-audio" preload="none" data-storage-path="${safe(a.storage_path)}"></audio>
                 ${renderMessageLanguageSelect()}
-                <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}','${safe(a.id)}')">Transcribe & translate</button>
+                <div class="em-translate-controls"><select class="em-translate-language" aria-label="Choose translation language" title="Choose translation language" onchange="this.closest('.em-voice-card').querySelector('.em-translate-button').textContent='Translate to '+(emLanguageNames[this.value]||this.value)"><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="de">German</option><option value="it">Italian</option><option value="ar">Arabic</option><option value="zh">Chinese</option><option value="ko">Korean</option></select><button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}','${safe(a.id)}')">Transcribe & translate</button></div>
                 <div class="em-translation-result" hidden aria-live="polite"></div>
               </div>`).join(""):`<div class="em-message-text"><p>${safe(m.message)}</p></div>
               ${renderMessageLanguageSelect()}
-              <button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}')">Translate</button>
+              <div class="em-translate-controls"><select class="em-translate-language" aria-label="Choose translation language" title="Choose translation language" onchange="this.closest('.message-bubble').querySelector('.em-translate-button').textContent='Translate to '+(emLanguageNames[this.value]||this.value)"><option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option><option value="pt">Portuguese</option><option value="de">German</option><option value="it">Italian</option><option value="ar">Arabic</option><option value="zh">Chinese</option><option value="ko">Korean</option></select><button type="button" class="em-translate-button" onclick="translateEquipMessage(this,'${safe(m.id)}')">Translate</button></div>
               <div class="em-translation-result" hidden aria-live="polite"></div>`}
               <div class="message-time">${safe(stamp)}</div>
             </div>
