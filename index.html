@@ -2352,6 +2352,7 @@ db.auth.onAuthStateChange((event,s)=>{
           editListingLoadGeneration++;
           editingListingId=null;
           editingListingImageUrls=[];
+          editingListingOriginalImageUrls=[];
           renderExistingListingPhotos();
           syncListingPriceRequirement();
           emCallStartGeneration++;
@@ -2394,6 +2395,7 @@ db.auth.onAuthStateChange((event,s)=>{
           // Never carry an unfinished listing edit into another signed-in account.
           editingListingId=null;
           editingListingImageUrls=[];
+          editingListingOriginalImageUrls=[];
           renderExistingListingPhotos();
           const listingForm=document.getElementById("newListing");
           if(listingForm){
@@ -4803,6 +4805,7 @@ setupLocationPrefix("profile");
 
 let editingListingId = null;
 let editingListingImageUrls = [];
+let editingListingOriginalImageUrls = [];
 
 function renderExistingListingPhotos(){
   const container=document.getElementById("listingExistingPhotos");
@@ -5031,7 +5034,7 @@ const listingData = {
     // Remove photos that were deliberately removed during an edit, but only
     // after the database update succeeds. Storage RLS protects referenced files.
     if (isEditing && user?.id === listingOwnerId) {
-      const removedImagePaths = editingListingImageUrls
+      const removedImagePaths = editingListingOriginalImageUrls
         .filter(url => !listingData.image_urls.includes(url))
         .map(url => {
           try {
@@ -5045,14 +5048,21 @@ const listingData = {
           }
         })
         .filter(Boolean);
+      let removedImagesCleaned = true;
       if (removedImagePaths.length) {
         try {
           const { error: cleanupError } = await db.storage.from("listing-images").remove(removedImagePaths);
-          if (cleanupError) console.warn("Removed listing photos could not be cleaned up:", cleanupError.message);
+          if (cleanupError) {
+            removedImagesCleaned = false;
+            console.warn("Removed listing photos could not be cleaned up:", cleanupError.message);
+          }
         } catch (cleanupError) {
+          removedImagesCleaned = false;
           console.warn("Removed listing photos could not be cleaned up:", cleanupError?.message || cleanupError);
         }
       }
+      // Keep the previous set if cleanup failed so a later save can retry it.
+      if (removedImagesCleaned) editingListingOriginalImageUrls = [...listingData.image_urls];
     }
 
     // Preserve the saved image set if private-location saving needs to be retried.
@@ -5076,6 +5086,7 @@ const listingData = {
     syncListingPriceRequirement();
     editingListingId = null;
     editingListingImageUrls = [];
+    editingListingOriginalImageUrls = [];
     renderExistingListingPhotos();
 
     form.closest(".box").querySelector("h3").textContent = "Create a listing";
@@ -5170,6 +5181,7 @@ async function editListing(id) {
   editingListingImageUrls = Array.isArray(data.image_urls)
     ? [...data.image_urls]
     : [];
+  editingListingOriginalImageUrls = [...editingListingImageUrls];
   renderExistingListingPhotos();
 
   form.elements.namedItem("title").value = data.title || "";
