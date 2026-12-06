@@ -722,6 +722,13 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
 @media(max-width:650px){header{position:relative;padding:13px 16px}.brand{font-size:23px}header nav{width:100%;justify-content:flex-start}header nav a{padding:8px 9px}.hero{padding:50px 20px;min-height:0}.hero h1{font-size:38px;letter-spacing:-1px}.hero p{font-size:14px}.search{flex-direction:column}.search button{width:100%;min-height:46px}.wrap{margin:30px auto;padding:0 15px}.categories,.grid{grid-template-columns:1fr}.cat{min-height:125px}.head h2{font-size:22px}.card .listing-main-photo{height:210px}.em-dashboard-sidebar{border-radius:12px}.em-dashboard-nav{scrollbar-width:thin}.em-dashboard-content .box{padding:17px}#publicVerification .box{padding:18px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
 
+.listing-existing-photos{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 16px}
+.listing-existing-photo{width:112px;border:1px solid #ded6c7;border-radius:10px;padding:6px;background:#faf9f6}
+.listing-existing-photo img{display:block;width:100%;height:82px;object-fit:cover;border-radius:6px}
+.listing-existing-photo button{width:100%;margin-top:6px;padding:7px 5px;font-size:11px;background:#fff;color:#8b3030;border:1px solid #e5caca;box-shadow:none}
+.listing-existing-photo button:hover{background:#fff0f0}
+.listing-existing-photos-note{flex-basis:100%;font-size:12px;color:#716b61;margin:0}
+@media(max-width:520px){.listing-existing-photo{width:calc(33.333% - 8px);min-width:88px}.listing-existing-photo img{height:72px}}
 .location-postal-row{display:flex;gap:8px;align-items:stretch;margin:6px 0 12px}.location-postal-row input{flex:1;min-width:0}.location-postal-row button{white-space:nowrap}@media(max-width:520px){.location-postal-row{flex-direction:column}.location-postal-row button{width:100%}}
 
 /* EquipMarket secure communication upgrade */
@@ -1021,6 +1028,7 @@ footer{background:linear-gradient(120deg,#101214,#25282a);border-top:1px solid r
   multiple
 >
 <p class="muted">Upload clear photos of the actual equipment. JPEG, PNG and WebP supported.</p>
+<div id="listingExistingPhotos" class="listing-existing-photos" hidden aria-live="polite"></div>
 <div class="formrow"><button type="submit">Publish listing</button></div></form></div>
 </div>
 
@@ -2344,6 +2352,7 @@ db.auth.onAuthStateChange((event,s)=>{
           editListingLoadGeneration++;
           editingListingId=null;
           editingListingImageUrls=[];
+          renderExistingListingPhotos();
           syncListingPriceRequirement();
           emCallStartGeneration++;
           emCallAnswerGeneration++;
@@ -2385,6 +2394,7 @@ db.auth.onAuthStateChange((event,s)=>{
           // Never carry an unfinished listing edit into another signed-in account.
           editingListingId=null;
           editingListingImageUrls=[];
+          renderExistingListingPhotos();
           const listingForm=document.getElementById("newListing");
           if(listingForm){
             listingForm.reset();
@@ -4794,6 +4804,47 @@ setupLocationPrefix("profile");
 let editingListingId = null;
 let editingListingImageUrls = [];
 
+function renderExistingListingPhotos(){
+  const container=document.getElementById("listingExistingPhotos");
+  if(!container)return;
+  container.replaceChildren();
+  if(!editingListingId||!editingListingImageUrls.length){
+    container.hidden=true;
+    return;
+  }
+  container.hidden=false;
+  const note=document.createElement("p");
+  note.className="listing-existing-photos-note";
+  note.textContent="Current listing photos. Remove any photo you no longer want; changes apply when you save the listing.";
+  container.appendChild(note);
+  editingListingImageUrls.forEach((url,index)=>{
+    let validUrl=false;
+    try{validUrl=new URL(url).protocol==="https:";}catch(e){}
+    if(!validUrl)return;
+    const item=document.createElement("div");
+    item.className="listing-existing-photo";
+    const image=document.createElement("img");
+    image.src=url;
+    image.alt="Saved listing photo "+(index+1);
+    image.loading="lazy";
+    const remove=document.createElement("button");
+    remove.type="button";
+    remove.textContent="Remove photo";
+    remove.setAttribute("aria-label","Remove saved photo "+(index+1));
+    remove.dataset.removeListingPhoto=String(index);
+    item.append(image,remove);
+    container.appendChild(item);
+  });
+}
+document.getElementById("listingExistingPhotos")?.addEventListener("click",event=>{
+  const button=event.target.closest("button[data-remove-listing-photo]");
+  if(!button||!editingListingId||document.getElementById("newListing")?.dataset.saving==="true")return;
+  const index=Number(button.dataset.removeListingPhoto);
+  if(!Number.isInteger(index)||index<0||index>=editingListingImageUrls.length)return;
+  editingListingImageUrls.splice(index,1);
+  renderExistingListingPhotos();
+});
+
 function syncListingPriceRequirement(){
   const form = document.getElementById("newListing");
   if(!form) return;
@@ -5025,6 +5076,7 @@ const listingData = {
     syncListingPriceRequirement();
     editingListingId = null;
     editingListingImageUrls = [];
+    renderExistingListingPhotos();
 
     form.closest(".box").querySelector("h3").textContent = "Create a listing";
     form.querySelector('button[type="submit"]').textContent = "Publish listing";
@@ -5116,8 +5168,9 @@ async function editListing(id) {
   editingListingId = data.id;
 
   editingListingImageUrls = Array.isArray(data.image_urls)
-    ? data.image_urls
+    ? [...data.image_urls]
     : [];
+  renderExistingListingPhotos();
 
   form.elements.namedItem("title").value = data.title || "";
   form.elements.namedItem("category").value = data.category || "Construction";
