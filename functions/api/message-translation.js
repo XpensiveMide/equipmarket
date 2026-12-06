@@ -41,8 +41,9 @@ async function detectLanguage(AI, text) {
       },
       { role: "user", content: text.slice(0, 1800) }
     ],
-    max_tokens: 8,
-    temperature: 0
+    max_tokens: 16,
+    temperature: 0,
+    chat_template_kwargs: { enable_thinking: false }
   });
   const code = String(result?.response || result?.choices?.[0]?.message?.content || "").trim().toLowerCase();
   if (!SUPPORTED_LANGUAGES.has(code)) throw new Error("This message language is not supported for automatic translation yet.");
