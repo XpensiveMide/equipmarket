@@ -33,7 +33,7 @@ function audioToBase64(bytes) {
 }
 
 async function detectLanguage(AI, text) {
-  const result = await AI.run("@cf/meta/llama-3.1-8b-instruct", {
+  const result = await AI.run("@cf/google/gemma-4-26b-a4b-it", {
     messages: [
       {
         role: "system",
